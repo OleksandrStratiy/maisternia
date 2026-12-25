@@ -7,8 +7,8 @@
 //   tie: 'yes' — краватка з фанери, 'no' — без неї
 
 import { createScene } from '../iso.js';
-import { cord, knot, fluff, wire, tube, cylinder, twistBit, forstner, brush, fretsaw, DARK, STEEL } from '../draw.js';
-import { sander, handsaw, benchClamp } from './tools.js';
+import { cord, knot, fluff, wire, tube, cylinder, twistBit, forstner, brush, fretsaw } from '../draw.js';
+import { sander, handsaw, benchClamp, drillBit, rag } from './tools.js';
 import { box, line, circle, across, along, name, note, plan } from './plan.js';
 
 const KERF = 3;          // скільки деревини забирає пропил
@@ -254,10 +254,7 @@ function scene(name, cfg) {
       s.add('jaw1', [-16, -22, 0], [W + 16, 0, 32], 0, { mat: 'steel' });
       body([0, 0, 0], { holes: [hole(2, x, y)] });
       s.add('jaw2', [-16, T, 0], [W + 16, T + 20, 32], 0, { mat: 'steel' });
-      s.add('bit', [x - 8, y - 8, z], [x + 8, y + 8, z + 52], 0, { draw: twistBit([x, y, z], 50, Math.max(m.hole / 2, 2.6)) });
-      const chuck = [cylinder([x, y], z + 48, z + 58, 9, DARK), cylinder([x, y], z + 58, z + 86, 15, DARK), cylinder([x, y], z + 86, z + 106, 19, STEEL)];
-      s.add('chuck', [x - 16, y - 16, z + 52], [x + 16, y + 16, z + 104], 0, { framed: true, draw: (tools) => chuck.map((part) => part(tools)).join('') });
-      arrows.push({ path: [[x + 40, y, z + 64], [x + 40, y, z + 18]] });
+      drillBit(s, [x, y, z], m.hole / 2);
       s.label([x, y, z + 34], [-3, -1.4], `свердло|${m.hole} мм`);
       s.label([W + 16, T + 12, 22], [1.4, 2.6], 'лещата');
       s.label([-10, T + 46, -6], [-.4, 2.2], 'дощечка під деталлю');
@@ -323,11 +320,8 @@ function scene(name, cfg) {
 
     oil() {
       row(oiled, true);
-      const x = W * .3, rag = [[-26, 2, 1], [-18, 32, 1], [-2, 36, 2], [10, 38, 0], [26, 24, 3], [22, 4, 2], [8, 0, 14], [-6, 4, 19], [-20, 8, 11]], fold = [[-14, 12, 12], [-2, 24, 6], [14, 20, 7]];
-      s.add('rag', [x - 24, 2, B + .1], [x + 26, T - 2, B + 18], 0, { draw: ({ at, polygon, stroke, print }) => {
-        const put = (list) => list.map(([a, b, c]) => at([x + a, b, B + c])), line = print ? '#000' : '#5d6c86';
-        return `<path d="${polygon(put(rag))}" fill="${print ? '#eee' : '#e9eef7'}" stroke="${line}" stroke-width="1.2" stroke-linejoin="round"/>` + stroke(put(fold), print ? '#666' : '#8b99b2', 1.4);
-      } });
+      const x = W * .3;
+      rag(s, x, B, T - 2);
       s.label([x + 8, 6, B + 14], [1.2, -2.2], 'ганчірка|з олією');
       s.pad = [2.4, 1.2, 1.4, 1.2];
       s.alt = 'Усі деталі розкладено, ганчіркою їх укривають олією';

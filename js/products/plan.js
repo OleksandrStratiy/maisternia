@@ -5,6 +5,9 @@ const FONT = `font-family="FiraC,'Arial Narrow',sans-serif"`;
 
 export const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
 
+/** Деталь довільного обрису. */
+export const contour = (points) => `<path d="M${points.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`;
+
 /** kind: edge — контур, hidden — невидимий контур, dim — розмірна, cut — розріз. */
 export function line(xa, ya, xb, yb, kind = 'edge') {
   const [color, thick] = { edge: ['ink', 2], hidden: ['ink', 1], dim: ['mute', 1], cut: ['cut', 2.6] }[kind];
@@ -33,7 +36,9 @@ export function along(a, b, x, from, value, color) {
     return rays + line(x, a, x, b, 'dim') + tip(x, a, -90) + tip(x, b, 90)
       + number(0, 0, value, `transform="translate(${x - 5} ${(a + b) / 2}) rotate(-90)"`, color);
   }
-  return rays + line(x, a - 14, x, b + 14, 'dim') + tip(x, a, 90) + tip(x, b, -90) + number(x + 14, (a + b) / 2 + 5, value, '', color);
+  const outside = rays + line(x, a - 14, x, b + 14, 'dim') + tip(x, a, 90) + tip(x, b, -90);
+  return outside + (x > from ? number(x + 14, (a + b) / 2 + 5, value, '', color)
+    : number(0, 0, value, `transform="translate(${x - 5} ${(a + b) / 2}) rotate(-90)"`, color));
 }
 
 export const name = (x, y, value) => `<text x="${x}" y="${y}" fill="var(--mute)" font-size="${SIZE}">${value}</text>`;

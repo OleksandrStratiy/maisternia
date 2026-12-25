@@ -26,12 +26,15 @@ function smooth(points) {
   return d;
 }
 
-/** Шнур через точки path завтовшки d. */
-export const cord = (path, d) => ({ at, k, print }) => {
+/** Провід: ті самі криві, що й шнур, але гладенький. */
+export const WIRE = { line: '#3c4a66', fill: '#f3f6fb' };
+
+/** Шнур через точки path завтовшки d, look — його кольори. */
+export const cord = (path, d, look = CORD) => ({ at, k, print }) => {
   const line = smooth(path.map((p) => at(p))), wide = Math.max(d * k, 2.4), cap = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
   if (print) return `<path d="${line}" ${cap} stroke="#000" stroke-width="${f1(wide + 1.2)}"/><path d="${line}" ${cap} stroke="#fff" stroke-width="${f1(wide - .4)}"/>`;
-  return `<path d="${line}" ${cap} stroke="${CORD.line}" stroke-width="${f1(wide + 1.8)}"/><path d="${line}" ${cap} stroke="${CORD.fill}" stroke-width="${f1(wide)}"/>`
-    + `<path d="${line}" fill="none" stroke="${CORD.twist}" stroke-width="${f1(wide * .78)}" stroke-dasharray="${f1(wide * .22)} ${f1(wide * .62)}"/>`;
+  return `<path d="${line}" ${cap} stroke="${look.line}" stroke-width="${f1(wide + 1.8)}"/><path d="${line}" ${cap} stroke="${look.fill}" stroke-width="${f1(wide)}"/>`
+    + (look.twist ? `<path d="${line}" fill="none" stroke="${look.twist}" stroke-width="${f1(wide * .78)}" stroke-dasharray="${f1(wide * .22)} ${f1(wide * .62)}"/>` : '');
 };
 
 /** Вузол у точці p. */

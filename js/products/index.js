@@ -1,14 +1,15 @@
 // Каталог виробів: вбудовані лежать у цій папці, додані вчителем приходять із бази.
 //
 // Щоб додати ще один вбудований виріб із кресленими малюнками, зробіть файл
-// за зразком robot.js або shkatulka.js і допишіть його в список builtIn.
+// за зразком robot.js, shkatulka.js або lampa.js і допишіть його в список builtIn.
 
 import { cloud } from '../cloud.js';
 import { customProduct } from './custom.js';
+import lampa from './lampa.js';
 import robot from './robot.js';
 import shkatulka from './shkatulka.js';
 
-const builtIn = [robot, shkatulka];
+const builtIn = [robot, shkatulka, lampa];
 const CACHE = 'maisternia:products';
 
 let own = [];

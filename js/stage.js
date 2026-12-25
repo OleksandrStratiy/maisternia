@@ -64,13 +64,15 @@ export class Stage {
       const items = scene.items.map((item) => {
         if (item.draw) return item;
         const old = before(item);
-        if (!old || old.draw) {      // нова деталь опускається згори
-          const lift = (1 - e) * 36;
-          return { ...item, a: [item.a[0], item.a[1], item.a[2] + lift], b: [item.b[0], item.b[1], item.b[2] + lift], fade: e };
+        if (!old || old.draw || old.axis !== item.axis || old.shape?.length !== item.shape?.length) {      // нова деталь опускається згори
+          const lift = (1 - e) * 36, up = ([x, y, z]) => [x, y, z + lift];
+          return { ...item, a: up(item.a), b: up(item.b), ...carry(item, item.shape, [0, 0, lift]), fade: e };
         }
+        const a = item.a.map((v, i) => mix(old.a[i], v, e)), b = item.b.map((v, i) => mix(old.b[i], v, e));
+        const shape = item.shape?.map((p, i) => p.map((v, n) => mix(old.shape[i][n], v, e)));
         return {
-          ...item, lid: item.lid || (angle0 && old.lid),
-          a: item.a.map((v, i) => mix(old.a[i], v, e)), b: item.b.map((v, i) => mix(old.b[i], v, e)),
+          ...item, lid: item.lid || (angle0 && old.lid), a, b,
+          ...(shape && { ...carry(item, null, a.map((v, i) => (v + b[i] - item.a[i] - item.b[i]) / 2)), shape }),
         };
       });
       this.now = {
@@ -102,6 +104,13 @@ export class Stage {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
   }
+}
+
+/** Деталь довільного обрису зсунулася на d: отвори й лінії на ній рухаються разом із нею. */
+function carry({ axis, holes, over }, shape, d) {
+  if (!axis) return {};
+  const flat = [d[0], d[axis === 1 ? 2 : 1]], shift = (p) => p.map((v, i) => v + (p.length === 2 ? flat : d)[i]);
+  return { ...(shape && { shape: shape.map(shift) }), holes: holes.map((h) => ({ ...h, at: shift(h.at) })), over: over?.map((m) => ({ ...m, path: m.path.map(shift) })) };
 }
 
 /** Звідки летить деталь. Стінка, розрізана на дві частини, починає з цілої, і навпаки. */
