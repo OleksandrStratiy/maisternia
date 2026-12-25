@@ -1,42 +1,41 @@
-// Підставка для телефона: дві деталі з однієї дошки, без клею й шурупів.
+// Підставка для телефона: дві дощечки, складені навхрест у півдерева, без клею й шурупів.
 //
-// Спинка стоїть похило. Полиця впирається в неї спереду, а її довгий шип проходить крізь гніздо
-// в спинці, спускається до столу й стає задньою ніжкою.
+// Спинка стоїть похило. Полиця спереду тримає телефон, а ззаду спускається до столу й стає ніжкою.
+// У кожній дощечці паз до середини: завширшки як товщина дошки, завдовжки в половину ширини.
 //
-// Складену підставку рахуємо й малюємо прямою: спинка вздовж z, шип уздовж −y, нуль у задньому нижньому
-// ребрі спинки. Потім усе нахиляє scene.hinge, і кінець шипа лягає на стіл.
+// Складену підставку рахуємо й малюємо прямою: спинка вздовж z, полиця вздовж y, нуль у задньому нижньому
+// ребрі спинки. Потім усе нахиляє scene.hinge, і кінець полиці лягає на стіл.
 
 import { createScene, turn } from '../iso.js';
-import { burner, cord, fretsaw, WIRE } from '../draw.js';
+import { burner, cord, WIRE } from '../draw.js';
 import { sander, handsaw, benchClamp, drillBit, vise, rag } from './tools.js';
-import { box, line, circle, across, along, contour, name, note, plan } from './plan.js';
-import { five, arc, curve, put, rect } from './shapes.js';
-import { KERF, OILED, pencil, metres, write, SAW, DRILL, CLAMP, RAGS } from './servetnytsia/shared.js';
+import { line, circle, across, along, contour, name, note, plan } from './plan.js';
+import { dot, five, arc, curve, put, rect } from './shapes.js';
+import { KERF, OILED, pencil, metres, SAW, DRILL, CLAMP, RAGS } from './servetnytsia/shared.js';
 
 const LOW = 55;                  // від столу до полиці: тут згинається кабель
-const LEDGE = 30;                // на скільки полиця виступає вперед
+const LEDGE = 35;                // на скільки полиця виступає вперед
 const PORT = 18;                 // отвір під штекер
 const ARCH = 30, AXIS = 20;      // арка для кабелю: ширина й висота центра
 const TURN = Math.PI / 2;
 
 /** Усе, що рахується з розмірів. */
 function marks({ F, S, T, L }) {
-  const H = five(LOW + T + F * .95), n = five(S * .55), side = (S - n) / 2, tilt = Math.atan2(LOW, L);
-  const drill = [6, 8, 10, 12, 14, 16, 18, 20].filter((d) => d <= T - 4 && 2 * d + 3 <= n).at(-1), count = Math.min(4, Math.floor((n - drill - 2) / (drill + 1)) + 1);
-  const first = side + 1 + drill / 2, step = (n - 2 - drill) / (count - 1);
+  const H = five(LOW + T + F * .95), B = LEDGE + T + L, tilt = Math.atan2(LOW, L), half = S / 2;
+  const drill = [6, 8, 10, 12, 14, 16, 18, 20, 22].filter((d) => d <= T - 2).at(-1);
   return {
-    H, n, side, tilt, B: LEDGE + T + L,                         // спинка, шип, перемичка збоку гнізда, полиця з шипом
+    H, B, half, tilt,                       // спинка, полиця, довжина паза
     angle: 90 - Math.round(tilt * 180 / Math.PI),
-    drill, holes: Array.from({ length: count }, (_, i) => [first + i * step, LOW + T / 2]),      // отвори в гнізді
-    port: LEDGE - PORT / 2,                                     // від переднього краю полиці до центра отвору
-    plank: Math.ceil((H + LEDGE + T + L + 2 * KERF + 20) / 10) * 10,
+    drill, end: half - drill / 2,           // отвір у кінці паза: свердло й відстань від кромки до центра
+    port: LEDGE - PORT / 2,                 // від переднього краю полиці до центра отвору під кабель
+    plank: Math.ceil((H + B + 2 * KERF + 20) / 10) * 10,
   };
 }
 
-/** Спинка: u — упоперек, v — від низу догори. Полиця: v — від переднього краю до кінця шипа. */
-const board = (S, H) => [[0, 0], [S / 2 - ARCH / 2, 0], ...arc(S / 2, AXIS, ARCH / 2, 180, 0, 14), [S / 2 + ARCH / 2, 0], [S, 0], [S, H], [0, H]];
-const slot = ({ side, n }, T) => rect(n, T).map(([u, v]) => [side + u, LOW + v]);
-const shelf = ({ side, n, B }, S) => [[0, 0], [S, 0], [S, LEDGE], [side + n, LEDGE], [side + n, B], [side, B], [side, LEDGE], [0, LEDGE]];
+/** Спинка: u — упоперек, v — від низу догори. Полиця: v — від переднього краю до кінця ніжки. Пази відкриті там, де u = 0. */
+const board = (S, H, T) => [[0, 0], [S / 2 - ARCH / 2, 0], ...arc(S / 2, AXIS, ARCH / 2, 180, 0, 14), [S / 2 + ARCH / 2, 0], [S, 0], [S, H], [0, H],
+  [0, LOW + T], [S / 2, LOW + T], [S / 2, LOW], [0, LOW]];
+const shelf = (S, B, T) => [[0, 0], [S, 0], [S, B], [0, B], [0, LEDGE + T], [S / 2, LEDGE + T], [S / 2, LEDGE], [0, LEDGE]];
 
 /** Дерево для випалювання. Точки в частках висоти, [0, 0] — між коренями. */
 const TREE = (() => {
@@ -62,7 +61,7 @@ const BURNT = '#4d230a';
 // ---------------------------------------------------------------- малюнки ---
 
 function scene(name, cfg) {
-  const { F, S, T, L } = cfg, m = marks(cfg), { H, B, n, side, holes } = m;
+  const { F, S, T, L } = cfg, m = marks(cfg), { H, B, half, end, port } = m;
   const s = createScene(), { lines, arrows, dims } = s, mid = S / 2, hinge = { angle: m.tilt, y: 0, z: 0 };
   const tip = (x, y, z) => turn([x, y, z], hinge);              // точка складеної підставки на її справжньому місці
 
@@ -72,15 +71,18 @@ function scene(name, cfg) {
     return TREE.map((path, i) => ({ path: path.map(([u, v]) => to(mid + u * high, from + v * high)), ...(i < ready ? { stroke: BURNT, width: 1.5 } : { stroke: '#6b5a4a', width: .6, dash: [3, 3] }) }));
   };
 
-  /** Складена підставка. pull — на скільки шип витягнуто вперед, up — висота столу. */
-  const stand = (look, { pull = 0, burnt = true } = {}) => {
-    const own = { ...look, lid: true, grain: TURN }, port = [{ face: 2, at: [mid, T + PORT / 2 + pull], r: PORT / 2, depth: T }];
+  /** Складена підставка. slide — на скільки полицю відсунуто вбік. */
+  const stand = (look, { slide = 0, burnt = true } = {}) => {
+    const own = { ...look, lid: true, grain: TURN, split: true }, hole = [{ face: 2, at: [mid - slide, T + PORT / 2], r: PORT / 2, depth: T }];
     s.hinge = hinge;
-    s.slab('back', board(S, H), 0, T, 1, { ...own, cuts: [slot(m, T)], over: burnt ? tree((u, v) => [u, T, v]) : [] });
-    // Шип пронизує спинку, тому малюємо його двома частинами: перед нею й за нею
-    if (pull < L) s.slab('tail', put(rect(n, L - pull), [side, pull - L]), LOW, LOW + T, 2, own);
-    const ahead = shelf({ ...m, B: Math.min(B, LEDGE + pull) }, S);
-    s.slab('ledge', ahead.map(([u, v]) => [u, T + LEDGE - v + pull]), LOW, LOW + T, 2, { ...own, holes: port });
+    s.slab('back', board(S, H, T), 0, T, 1, { ...own, over: burnt ? tree((u, v) => [u, T, v]) : [] });
+    if (slide) {
+      s.slab('cross', shelf(S, B, T).map(([u, v]) => [S - u - slide, T + LEDGE - v]), LOW, LOW + T, 2, { ...own, holes: hole });
+      return;
+    }
+    // Полиця пронизує спинку, тому малюємо її двома частинами: перед спинкою й за нею
+    s.slab('tail', put(rect(S, L), [0, -L]), LOW, LOW + T, 2, own);
+    s.slab('ledge', put(rect(S, LEDGE), [0, T]), LOW, LOW + T, 2, { ...own, holes: hole });
   };
 
   /** Телефон на полиці й кабель, що йде крізь арку назад. */
@@ -103,53 +105,43 @@ function scene(name, cfg) {
     s.add('wire', [mid - 3, -L * 1.5, 0], [S + 60, 10, 6], 0, { draw: cord([[mid, turnAt[1] + 5, turnAt[2] + 3], turnAt, [mid + 2, -16, 3], [mid + 20, -L * .55, 3], [S + 22, -L * .8, 3], [S + 64, -L * .62, 3]], 4, WIRE) });
   };
 
-  /** Деталь лежить уздовж x: низ спинки й передній край полиці праворуч. */
-  const flat = (id, shape, long, [x, y], { cuts = [], ...extra } = {}) => {
-    const lay = (list) => list.map(([u, v]) => [x + long - v, y + u]);
-    return s.slab(id, lay(shape), 0, T, 2, { grain: 0, cuts: cuts.map(lay), ...extra });
-  };
-  const on = (long, [x, y]) => (u, v, z = T) => [x + long - v, y + u, z];
+  /** Деталь лежить уздовж x: низ спинки й передній край полиці праворуч, паз відкритий до нас. */
+  const on = (long, [x, y]) => (u, v, z = T) => [x + long - v, y + S - u, z];
+  const flat = (id, shape, long, from, extra) => s.slab(id, shape.map(([u, v]) => on(long, from)(u, v).slice(0, 2)), 0, T, 2, { grain: 0, split: true, ...extra });
 
-  /** Розмітка олівцем: гніздо, арка й шип. */
-  const drawn = (at) => {
-    for (const v of [LOW, LOW + T]) lines.push({ path: [at(side - 8, v), at(side + n + 8, v)], ...pencil });
-    for (const u of [side, side + n]) lines.push({ path: [at(u, LOW - 8), at(u, LOW + T + 8)], ...pencil });
-    lines.push({ path: board(S, H).slice(1, 18).map(([u, v]) => at(u, v)), ...pencil });
-  };
-  const tongue = (at) => {
-    lines.push({ path: [at(0, LEDGE), at(S, LEDGE)], ...pencil });
-    for (const u of [side, side + n]) lines.push({ path: [at(u, LEDGE), at(u, B)], ...pencil });
-  };
+  /** Розмітка олівцем: паз, що починається на висоті low, і арка. */
+  const groove = (at, low) => lines.push({ path: [at(0, low, 0), at(0, low), at(half, low), at(half, low + T), at(0, low + T), at(0, low + T, 0)], ...pencil });
+  const arch = (at) => lines.push({ path: board(S, H, T).slice(1, 18).map(([u, v]) => at(u, v)), ...pencil });
   const cross = (at, [u, v]) => lines.push({ path: [at(u - 4, v), at(u + 4, v)], ...pencil }, { path: [at(u, v - 4), at(u, v + 4)], ...pencil });
   const bore = (at, [u, v], r) => ({ face: 2, at: at(u, v).slice(0, 2), r, depth: T });
 
   const draw = {
     parts() {
-      const z = [H - B, S + 20];
-      flat('back', board(S, H), H, [0, 0], { cuts: [slot(m, T)] });
-      flat('shelf', shelf(m, S), B, z, { holes: [bore(on(B, z), [mid, m.port], PORT / 2)] });
-      s.label(on(H, [0, 0])(side + n * .5, LOW + T * .5), [1.2, -4.4], 'гніздо');
-      s.label(on(B, z)(mid, B - 26), [-1, 3.8], 'шип');
+      const z = [H - B, S + 20], a = on(H, [0, 0]), b = on(B, z);
+      flat('back', board(S, H, T), H, [0, 0]);
+      flat('shelf', shelf(S, B, T), B, z, { holes: [bore(b, [mid, port], PORT / 2)] });
+      s.label(a(half * .8, LOW + T * .5), [2.6, -5], 'паз');
+      s.label(b(half * .6, LEDGE + T * .5), [2.4, 2.8], 'паз');
       s.items[0].notes.push({ face: 2, at: [(H - LOW - T) / 2, mid, T], lines: ['спинка', `${H} × ${S}`], size: 24, width: (H - LOW - T) * .8 });
-      s.pad = [2.6, 1.2, 2.4, 1.6];
-      s.alt = 'Дві деталі на столі: спинка з прямокутним гніздом і аркою та полиця з довгим шипом і круглим отвором';
+      s.items[1].notes.push({ face: 2, at: [z[0] + L / 2, z[1] + mid, T], lines: ['полиця', `${B} × ${S}`], size: 24, width: L * .8 });
+      s.pad = [2.6, 1.6, 2.4, 1.2];
+      s.alt = 'Дві дощечки на столі: спинка з аркою й полиця з круглим отвором, у кожній паз від кромки до середини';
     },
 
     apart() {
-      stand(OILED, { pull: L + T + 26 });
-      const y = T + 24, z = LOW + T / 2;
-      arrows.push({ path: [tip(side - 14, y + L * .5, z + 6), tip(side - 14, y - 12, z + 6)] });
-      s.label(tip(side + n * .7, T, LOW + T * .7), [5, -3], 'гніздо');
-      s.label(tip(mid, T + 60, LOW + T), [-5.4, -2.4], 'шип');
-      s.pad = [1.2, 2, 1.4, 1.4];
-      s.alt = 'Підставку розібрано: шип полиці входить у гніздо похилої спинки';
+      stand(OILED, { slide: S + 70 });
+      arrows.push({ path: [tip(-64, T + LEDGE * .5, LOW + T), tip(-14, T + LEDGE * .5, LOW + T)] });
+      s.label(tip(half * .5, T, LOW + T * .5), [-1, 6.4], 'паз спинки');
+      s.label(tip(-70 - half * .6, T * .45, LOW + T), [.6, -5], 'паз полиці');
+      s.pad = [1.2, 1.2, 1.4, 1.4];
+      s.alt = 'Підставку розібрано: полиця збоку, її паз навпроти паза спинки';
     },
 
     stand() {
       stand(OILED);
-      s.label(tip(side + n * .9, -L * .9, LOW + T), [1.6, -4.6], 'шип став|ніжкою');
+      s.label(tip(S * .95, -L * .9, LOW + T), [1.6, -4.6], 'полиця стала|ніжкою');
       s.pad = [1.2, 3, 1.2, 1.2];
-      s.alt = 'Підставка без телефона: на спинці випалено дерево, знизу полиця з отвором, ззаду видно шип, що спирається на стіл';
+      s.alt = 'Підставка без телефона: на спинці випалено дерево, знизу полиця з отвором, ззаду полиця спирається на стіл';
     },
 
     ready() {
@@ -193,74 +185,75 @@ function scene(name, cfg) {
       const low = [H - B, S + 22], a = on(H, [0, 0]), b = on(B, low);
       flat('back', rect(S, H), H, [0, 0]);
       flat('shelf', rect(S, B), B, low);
-      drawn(a);
-      tongue(b);
-      holes.forEach((at) => cross(a, at));
-      cross(a, [mid, AXIS]);
-      cross(b, [mid, m.port]);
-      dims.push({ from: a(0, 0), to: a(0, LOW), out: [0, -1, 0], text: LOW }, { from: b(S, 0, 0), to: b(S, LEDGE, 0), out: [0, 1, 0], text: LEDGE },
-        { from: b(side, 0, 0), to: b(side + n, 0, 0), out: [1, 0, 0], text: n });
-      s.label(a(side + n, LOW + T * .5), [-5, -3.6], 'гніздо');
-      s.label(b(mid, B * .72), [-1.6, 5.2], 'шип посередині');
-      for (const u of [0, side + n]) for (let i = 1; i < 6; i++) lines.push({ path: [b(u + 2, LEDGE + (B - LEDGE) * i / 6), b(u + side - 2, LEDGE + (B - LEDGE) * i / 6 + side * .6)], kind: 'pencil', width: 1 });
+      groove(a, LOW);
+      groove(b, LEDGE);
+      arch(a);
+      for (const [at, p] of [[a, [end, LOW + T / 2]], [b, [end, LEDGE + T / 2]], [a, [mid, AXIS]], [b, [mid, port]]]) cross(at, p);
+      dims.push({ from: a(S, 0), to: a(S, LOW), out: [0, -1, 0], text: LOW }, { from: b(0, 0, 0), to: b(0, LEDGE, 0), out: [0, 1, 0], text: LEDGE },
+        { from: b(0, 0, 0), to: b(half, 0, 0), out: [1, 0, 0], text: dot(half) });
+      s.label(a(half * .9, LOW + T * .8), [-4.4, -4.4], 'паз');
+      s.label(b(half * .4, LEDGE + T * .9), [-3, 3.6], 'паз до середини');
       s.pad = [3, 3, 3, 1.6];
-      s.alt = 'На спинці олівцем накреслено гніздо, арку й центри отворів, на полиці — шип, обрізки обабіч нього заштриховано';
+      s.alt = 'На спинці олівцем накреслено паз і арку, на полиці такий самий паз і центр отвору під кабель';
     },
 
     drill() {
       const low = [H - B, S + 22], a = on(H, [0, 0]), b = on(B, low);
       s.add('board', [-14, -12, -12], [H + 14, 2 * S + 34, 0], 0, { mat: 'bench' });
-      flat('back', rect(S, H), H, [0, 0], { holes: [...holes.map((at) => bore(a, at, m.drill / 2)), bore(a, [mid, AXIS], ARCH / 2)] });
-      flat('shelf', rect(S, B), B, low);
-      drawn(a);
-      tongue(b);
-      drillBit(s, b(mid, m.port), PORT / 2);
-      s.label(a(...holes[0]), [-3, -5], `${m.drill} мм`);
+      flat('back', rect(S, H), H, [0, 0], { holes: [bore(a, [end, LOW + T / 2], m.drill / 2), bore(a, [mid, AXIS], ARCH / 2)] });
+      flat('shelf', rect(S, B), B, low, { holes: [bore(b, [end, LEDGE + T / 2], m.drill / 2)] });
+      groove(a, LOW);
+      groove(b, LEDGE);
+      arch(a);
+      drillBit(s, b(mid, port), PORT / 2);
+      s.label(a(end, LOW + T / 2), [-3.4, -5], `${m.drill} мм`);
       s.label(a(mid - 8, AXIS), [2.6, -2.8], `${ARCH} мм`);
-      s.label(b(mid + 7, m.port), [1.6, 3.4], `${PORT} мм|під кабель`);
+      s.label(b(mid - 7, port), [1.6, 3.4], `${PORT} мм|під кабель`);
       s.ground = -12;
       s.pad = [1, 3, 2.4, 1.6];
-      s.alt = 'У спинці просвердлено отвори гнізда й арки, на полиці свердлять отвір під кабель';
+      s.alt = 'У кінцях пазів і посередині арки просвердлено отвори, на полиці свердлять отвір під кабель';
     },
 
-    tongue() {
-      const down = LEDGE + (B - LEDGE) * .5, x = side - 1;
-      s.slab('shelf', [[0, 0], [S, 0], [S, LEDGE + 1], [side + n, LEDGE + 1], [side + n, B], [0, B]], 0, T, 1, { grain: TURN });
-      vise(s, -8, S + 8, 0, T, LEDGE * .55);
+    /** Спинка стоїть кромкою догори, один пропил готовий, другий пиляють. */
+    slots() {
+      const x0 = H - LOW - T, x1 = H - LOW, down = S * .74, x = x0 + 1;
+      s.slab('edge', [[0, 0], [H, 0], [H, S], [x1, S], [x1, half + 2], [x1 - 2, half + 2], [x1 - 2, S], [0, S]], 0, T, 1, {
+        grain: 0, split: true, holes: [{ face: 1, at: [x0 + T / 2, S - end], r: m.drill / 2, depth: T }],
+      });
+      vise(s, x0 - 62, x1 + 40, 0, T, S * .22);
       handsaw(s, { x, to: T, z: down, top: down + 66 });
-      lines.push({ path: [[x, T, B], [x, T, down]], kind: 'cut', width: 3 }, { path: [[x, T, down], [x, T, LEDGE], [0, T, LEDGE]], ...pencil });
-      arrows.push({ path: [[x, -14, B + 30], [x, T + 40, B + 30]], both: true });
-      s.label([S - side * .4, T * .6, LEDGE + 1], [1.6, -2.6], 'уступ');
-      s.label([side * .4, T, B - 26], [-2.6, -.4], 'обрізок');
+      lines.push({ path: [[x, T, S], [x, T, down]], kind: 'cut', width: 3 }, { path: [[x, T, down], [x, T, half]], ...pencil });
+      arrows.push({ path: [[x, -14, S + 50], [x, T + 40, S + 50]], both: true });
+      s.label([x1 - 1, T, S * .8], [3, -3.4], 'готовий|пропил');
+      s.label([x0 + T / 2, T, S - end], [5, 3.4], 'пиляй|до отвору');
       s.ground = -14;
-      s.pad = [2.2, 3, 1.4, 3];
-      s.alt = 'Полицю затиснуто в лещатах шипом догори, ножівкою пиляють уздовж лінії до уступу';
+      s.pad = [1.6, 2.4, 1.4, 1.4];
+      s.alt = 'Спинку затиснуто в лещатах кромкою догори, ножівкою пиляють уздовж лінії паза до просвердленого отвору';
     },
 
-    window() {
-      const a = on(H, [0, 0]), at = a(...holes.at(-1), 0), edge = H - LOW - T - 14;
-      flat('back', rect(S, H), H, [0, 0], { holes: [...holes.map((p) => bore(a, p, m.drill / 2)), bore(a, [mid, AXIS], ARCH / 2)] });
-      benchClamp(s, { edge, long: S, mid, top: T, foot: 40 });
-      drawn(a);
-      const [u, v] = [side + n - 2, LOW + T - 2];
-      s.add('fretsaw', [at[0] - 3, -140, -70], [at[0] + 3, u + 2, T + 60], 0, { framed: true, draw: fretsaw([H - v, u], -46, T + 40) });
-      lines.push({ path: [a(u, LOW + T / 2), a(u, v), a(side + n * .45, v)], kind: 'cut', width: 3 });
-      for (const w of [mid - ARCH / 2, mid + ARCH / 2]) lines.push({ path: [a(w, AXIS), a(w, 0), a(w, 0, 0)], kind: 'cut', width: 3 });
-      s.label(a(mid + ARCH / 2, 6), [1.2, 3.4], 'два пропили|до арки');
-      s.label(a(u, v), [-3.4, 4.6], 'лінія|лишається');
-      s.ground = -28;
-      s.pad = [1.2, 3, 2.4, 1.6];
-      s.alt = 'Спинку притиснуто до верстака, крізь отвір протягнуто пилку лобзика й випилюють гніздо';
+    /** Спинка стоїть низом догори, нижче губок її не видно. */
+    arch() {
+      const high = LOW + T + 46, down = high - AXIS * .5, x = mid - ARCH / 2 + 1, turned = (list) => list.map(([u, v]) => [S - u, high - v]);
+      s.slab('foot', turned([[0, 0], [S, 0], [S, high], [0, high], [0, LOW + T], [half, LOW + T], [half, LOW], [0, LOW]]), 0, T, 1, {
+        grain: TURN, split: true, holes: [{ face: 1, at: [mid, high - AXIS], r: ARCH / 2, depth: T }],
+      });
+      vise(s, -8, S + 8, 0, T, 28);
+      handsaw(s, { x, to: T, z: down, top: down + 66 });
+      lines.push({ path: [[x, T, high], [x, T, down]], kind: 'cut', width: 3 }, { path: [[x, T, down], [x, T, high - AXIS]], ...pencil },
+        { path: [[x + ARCH - 2, 0, high], [x + ARCH - 2, T, high], [x + ARCH - 2, T, high - AXIS]], ...pencil });
+      s.label([x + ARCH - 2, T, high - 8], [4.6, -2.4], 'друга|лінія');
+      s.label([S - half * .4, T, high - LOW], [2.6, 2], 'паз');
+      s.ground = -14;
+      s.pad = [1.4, 3, 1.4, 3];
+      s.alt = 'Спинку затиснуто низом догори, двома пропилами з’єднують отвір арки з нижнім краєм';
     },
 
     fit() {
-      const pull = L * .55, y = T + pull;
-      stand({}, { pull, burnt: false });
-      s.alt = 'Шип полиці вставляють у гніздо спинки спереду';
-      arrows.push({ path: [tip(side - 12, y - 4, LOW + T), tip(side - 12, y - 48, LOW + T)] });
-      s.label(tip(side + n * .9, (pull - L) * .8, LOW + T), [1.6, -3.4], 'шип');
-      s.label(tip(S - 6, y, LOW + T * .5), [3, 3.6], 'уступ дійде|до спинки');
-      s.pad = [1.2, 3, 1.6, 1.4];
+      stand({}, { slide: S + 56, burnt: false });
+      arrows.push({ path: [tip(-64, T + LEDGE * .5, LOW + T), tip(-14, T + LEDGE * .5, LOW + T)] });
+      s.label(tip(half * .9, T, LOW + T * .5), [.6, 6.4], 'кінці пазів|зустрінуться');
+      s.pad = [1.2, 1.2, 1.6, 1.4];
+      s.alt = 'Полицю засувають у спинку збоку, пазом у паз';
     },
 
     feet() {
@@ -276,14 +269,14 @@ function scene(name, cfg) {
     },
 
     sand() {
-      const low = [H - B, S + 20];
-      flat('back', board(S, H), H, [0, 0], { cuts: [slot(m, T)] });
-      flat('shelf', shelf(m, S), B, low, { holes: [bore(on(B, low), [mid, m.port], PORT / 2)] });
+      const low = [H - B, S + 20], a = on(H, [0, 0]), b = on(B, low);
+      flat('back', board(S, H, T), H, [0, 0]);
+      flat('shelf', shelf(S, B, T), B, low, { holes: [bore(b, [mid, port], PORT / 2)] });
       const x = (H - LOW - T) * .3, row = S * .3 + 22;
       sander(s, x, S * .3, T, 60, 44);
       arrows.push({ path: [[x + 66, row, T], [H - LOW - T - 4, row, T]], dark: true }, { path: [[x - 6, row, T], [6, row, T]], dark: true });
       s.label([H - LOW - T - 10, row, T], [2.4, -4.8], 'уздовж|волокон');
-      s.label(on(B, low)(side + n * .5, B * .7), [-1.4, 4.4], 'шип|не шліфуй');
+      s.label(b(half * .5, LEDGE + T), [-3, 4.6], 'паз|не шліфуй');
       s.pad = [1.8, 1.4, 2.6, 1.4];
       s.alt = 'Спинку шліфують бруском уздовж волокон, поруч лежить полиця';
     },
@@ -291,7 +284,7 @@ function scene(name, cfg) {
     burn() {
       const to = (u, v) => [u, H - v, T], ready = 5, over = tree(to, ready), p = over[ready].path[22];
       over.push({ path: over[ready].path.slice(0, 23), stroke: BURNT, width: 1.5 });
-      s.slab('panel', board(S, H).map(([u, v]) => [u, H - v]), 0, T, 2, { grain: TURN, cuts: [slot(m, T).map(([u, v]) => [u, H - v])], over });
+      s.slab('panel', board(S, H, T).map(([u, v]) => [u, H - v]), 0, T, 2, { grain: TURN, split: true, over });
       s.add('burner', [p[0], p[1], T + 1], [p[0] + 90, p[1] + 6, T + 90], 0, { framed: true, draw: burner(p, [.9, .1, .72]) });
       s.label(over[ready].path[48], [-2, -3.6], 'ескіз олівцем');
       s.label([p[0] + 78, p[1] + 9, T + 62], [1, 3.4], 'тримай|за ручку');
@@ -316,14 +309,14 @@ function scene(name, cfg) {
 // ------------------------------------------------------------------- кроки ---
 
 function steps(cfg) {
-  const { T } = cfg, m = marks(cfg), { H, B, n } = m;
+  const { T } = cfg, m = marks(cfg), { H, B } = m, half = dot(m.half);
   return [
     {
       id: 'mark', stage: 'Деталі', title: 'Розміть дошку',
       text: [
         'Перевір косинцем кінець дошки. Він косий? Проведи рівну лінію й відміряй від неї.',
         `Познач підряд спинку ${H} мм і полицю ${B} мм. Між ними лишай ${KERF} мм на пропил.`,
-        `Поглянь, чи немає сучків у нижній частині спинки. Там буде гніздо, а сучок біля нього трісне.`,
+        `Поглянь, чи немає сучків там, де будуть пази й арка: дерево біля сучка тріскається.`,
       ],
       checks: ['Лінії проведено за косинцем', `Між деталями є ${KERF} мм`],
     },
@@ -334,50 +327,50 @@ function steps(cfg) {
       checks: ['Торці рівні й прямі'],
     },
     {
-      id: 'lines', stage: 'Деталі', title: 'Накресли гніздо й шип',
+      id: 'lines', stage: 'Деталі', title: 'Накресли пази',
       text: [
-        `Полиця: проведи лінію за ${LEDGE} мм від переднього торця. За нею буде шип, ${n} мм завширшки, рівно посередині. Обрізки обабіч заштрихуй.`,
-        `Спинка: відміряй знизу ${LOW} мм. Там починається гніздо, ${n} мм завширшки. Його висоту зніми з самої дошки: постав її кромкою й обведи.`,
-        `Познач центри отворів. Арка: посередині, ${AXIS} мм від низу спинки. Кабель: посередині полиці, ${m.port} мм від переднього торця.`,
+        `З’єднання зветься «у півдерева»: у кожній дощечці паз на половину ширини, ${half} мм. Паз починається за ${LOW} мм від низу спинки й за ${LEDGE} мм від переднього краю полиці.`,
+        'Ширину паза зніми з самої дошки: постав другу дощечку на ребро біля лінії й обведи. Паз має бути рівно такий, як товщина дошки.',
+        `Познач центри отворів. У пазах: посередині ширини паза, ${dot(m.end)} мм від кромки. Арка: посередині, ${AXIS} мм від низу спинки. Кабель: посередині, ${m.port} мм від переднього краю полиці.`,
       ],
-      checks: ['Шип і гніздо однакові завширшки', 'Обрізки заштриховано'],
+      checks: ['Пази доходять рівно до середини', 'Паз такий завширшки, як товщина дошки'],
       teacher: { text: 'Розмітку перевірено' },
     },
     {
       id: 'drill', stage: 'Деталі', title: 'Просвердли отвори',
       text: [
-        `Підклади обрізок і притисни деталь струбциною. У полиці просвердли отвір ${PORT} мм під кабель. Він має торкнутися лінії, від якої починається шип.`,
-        `У спинці просвердли арку свердлом ${ARCH} мм. У гнізді зроби підряд отвори по ${m.drill} мм, усього ${holes(m)}. За лінії не заходь.`,
+        `Підклади обрізок і притисни деталь струбциною. У кінці кожного паза просвердли отвір ${m.drill} мм, не заходячи за лінії: він зупинить пилку й випустить обрізок.`,
+        `У спинці просвердли арку свердлом ${ARCH} мм, у полиці отвір ${PORT} мм під кабель. Він має торкнутися лінії паза, бо гніздо телефона майже біля спинки.`,
       ],
       warn: DRILL,
       teacher: { text: 'Деталь затиснуто, свердло закріплено', first: true },
-      checks: ['Штекер твого кабелю проходить в отвір', 'Лінії гнізда цілі'],
+      checks: ['Штекер твого кабелю проходить в отвір', 'Лінії пазів цілі'],
     },
     {
-      id: 'tongue', stage: 'З’єднання', title: 'Випиляй шип',
+      id: 'slots', stage: 'З’єднання', title: 'Випиляй пази',
       text: [
-        'Затисни полицю в лещатах шипом догори. Пиляй уздовж двох ліній, з боку обрізка, і зупинись на лінії уступу.',
-        'Поклади полицю на верстак, притисни струбциною й відпиляй обидва обрізки впоперек. Вийдуть два уступи, ними полиця впреться в спинку.',
+        'Затисни дощечку в лещатах пазом догори. Зроби два пропили до отвору, по внутрішньому боку ліній: лінії мають лишитися на дереві. Обрізок випаде.',
+        'Кінець паза й боки вирівняй напилком. Так само зроби паз у другій дощечці.',
       ],
       warn: SAW,
-      checks: ['Шип рівний завширшки', 'Уступи на одній лінії'],
+      checks: ['Боки пазів рівні', 'Кінець паза прямий, без заокруглень'],
     },
     {
-      id: 'window', stage: 'З’єднання', title: 'Випиляй гніздо й арку',
+      id: 'arch', stage: 'З’єднання', title: 'Випиляй арку',
       text: [
-        'Протягни пилку лобзика крізь отвір і випиляй гніздо, лишаючи лінію на дереві. Кути й боки доведи напилком.',
-        'Від арки зроби два пропили до низу спинки. Вийдуть дві ніжки, а між ними пройде кабель.',
+        'Переверни спинку й затисни її низом догори. Зроби два пропили від низу до країв отвору.',
+        'Зачисти арку напилком. Вийшли дві ніжки, між ними пройде кабель. Між аркою й пазом дерева небагато, тому не вигинай ніжки руками.',
       ],
-      warn: 'Пальці тримай збоку від пилки. Не тисни на неї, бо лусне.',
-      checks: ['Боки гнізда рівні', 'Арка без задирок'],
+      warn: SAW,
+      checks: ['Арка без задирок'],
     },
     {
-      id: 'fit', stage: 'З’єднання', title: 'Підгони шип',
+      id: 'fit', stage: 'З’єднання', title: 'Склади навхрест',
       text: [
-        'Натри шип м’яким олівцем і встав у гніздо спереду. Де в гнізді лишився темний слід, там сточуй напилком. Потроху, і щоразу приміряй.',
-        'Шип має зайти від руки, туго, до самих уступів. Молотком не забивай: боки гнізда тонкі й тріснуть.',
+        'Поверни полицю пазом до паза спинки й засунь дощечки одну в одну збоку, до кінця. Отвір під кабель має бути спереду.',
+        'Не йде? Сточи бік паза напилком, потроху, і щоразу приміряй. Молотком не забивай: дощечка трісне вздовж волокон.',
       ],
-      checks: ['Шип заходить від руки й не бовтається', 'Уступи прилягають до спинки'],
+      checks: ['Складається від руки й не бовтається', 'Бічні кромки обох дощечок збігаються'],
     },
     {
       id: 'feet', stage: 'З’єднання', title: 'Постав рівно',
@@ -392,7 +385,7 @@ function steps(cfg) {
       id: 'sand', stage: 'Оздоблення', title: 'Відшліфуй',
       text: [
         'Розбери підставку. Води бруском уздовж волокон: зерно 80 знімає сліди пилки, 120 і 180 роблять дерево гладеньким. Гострі ребра трохи заокругли.',
-        'Шип і гніздо не шліфуй: з’єднання ослабне, і спинка хилитатиметься.',
+        'Боки пазів і місця біля них не шліфуй: з’єднання ослабне, і спинка хилитатиметься.',
       ],
       checks: ['Подряпин і скалок немає', 'Пил зметено щіткою'],
     },
@@ -408,7 +401,7 @@ function steps(cfg) {
     {
       id: 'oil', stage: 'Оздоблення', title: 'Покрий олією',
       text: [
-        'Змети пил. Ганчіркою нанеси тонкий шар уздовж волокон, а за 10 хвилин зітри зайве сухою. Кінець шипа й низ ніжок теж покрий.',
+        'Змети пил. Ганчіркою нанеси тонкий шар уздовж волокон, а за 10 хвилин зітри зайве сухою. Торці й низ ніжок теж покрий.',
         'Дай деталям висохнути, тоді склади підставку.',
       ],
       warn: 'Ганчірку з олією не бгай і не кидай у смітник, вона може загорітися сама. Віддай її вчителю.',
@@ -421,19 +414,18 @@ function steps(cfg) {
     },
   ];
 }
-const holes = (m) => m.holes.length;
 
 // -------------------------------------------------------- деталі й креслення ---
 
 function parts({ S, T, ...cfg }) {
   const m = marks({ S, T, ...cfg });
-  return [{ name: 'Спинка', count: 1, size: `${m.H} × ${S} × ${T}` }, { name: 'Полиця з шипом', count: 1, size: `${m.B} × ${S} × ${T}` }];
+  return [{ name: 'Спинка', count: 1, size: `${m.H} × ${S} × ${T}` }, { name: 'Полиця', count: 1, size: `${m.B} × ${S} × ${T}` }];
 }
 
 function kit(cfg) {
   const { F, S, T } = cfg, m = marks(cfg);
   return [
-    ['Інструменти', ['олівець, лінійка, косинець, транспортир', 'ножівка з дрібним зубом', 'лобзик', 'струбцина, лещата', `свердла ${[...new Set([m.drill, PORT, ARCH])].join(', ')} мм`,
+    ['Інструменти', ['олівець, лінійка, косинець, транспортир', 'ножівка з дрібним зубом', 'струбцина, лещата', `свердла ${[...new Set([m.drill, PORT, ARCH])].sort((a, b) => a - b).join(', ')} мм`,
       'напилок, брусок для шліфування', 'випалювач', 'захисні окуляри']],
     ['Матеріали', [`дошка ${S} × ${T} мм, ${m.plank / 10} см`, 'шліфувальний папір: зерно 80, 120, 180', 'папір і копірка', 'олія, дві ганчірки', `телефон до ${F} мм заввишки й кабель, щоб приміряти`]],
   ];
@@ -441,7 +433,7 @@ function kit(cfg) {
 
 /** Креслення: спинка, полиця зверху й складена підставка збоку. */
 function drawing(cfg, width) {
-  const { S, T, L } = cfg, m = marks(cfg), { H, B, n, side, tilt } = m;
+  const { S, T, L } = cfg, m = marks(cfg), { H, B, tilt } = m, half = dot(m.half);
   const c = Math.cos(tilt), q = Math.sin(tilt), spin = ([y, z]) => [y * c - z * q, y * q + z * c];
   const back = [[0, 0], [T, 0], [T, H], [0, H]].map(spin), rest = [[T, LOW], [T + LEDGE, LOW], [T + LEDGE, LOW + T], [T, LOW + T]].map(spin), tail = [[0, LOW], [-L, LOW], [-L, LOW + T], [0, LOW + T]].map(spin);
   const all = [...back, ...rest, ...tail], y0 = Math.min(...all.map((p) => p[0])), deep = Math.max(...all.map((p) => p[0])) - y0, high = Math.max(...all.map((p) => p[1]));
@@ -449,20 +441,21 @@ function drawing(cfg, width) {
   const k = Math.min((width - left - middle - right - (wide ? 20 : 0)) / (2 * S + (wide ? deep : 0)), 1.5), px = (v) => v * k;
   const used = left + middle + right + px(2 * S + (wide ? deep : 0)) + (wide ? 20 : 0), x0 = (width - used) / 2 + left, x1 = x0 + px(S) + middle;
   const floor = top + px(H), at = ([u, v]) => [x0 + px(u), floor - px(v)];
-  const front = name(x0, 14, 'Спинка') + contour(board(S, H).map(at)) + contour(slot(m, T).map(at))
-    + across(x0 + px(side), x0 + px(side + n), floor - px(LOW + T) - 14, floor - px(LOW + T) - 3, n) + across(x0, x0 + px(S), floor + 24, floor + 3, S)
+  const front = name(x0, 14, 'Спинка') + contour(board(S, H, T).map(at))
+    + (px(m.half) < 34 ? '' : across(x0, x0 + px(m.half), floor - px(LOW + T) - 14, floor - px(LOW + T) - 3, half)) + across(x0, x0 + px(S), floor + 24, floor + 3, S)
     + along(top, floor, x0 - 16, x0 - 3, H) + along(floor - px(LOW), floor, x0 + px(S) + 24, x0 + px(S) + 3, LOW);
   const end = top + px(B), bt = ([u, v]) => [x1 + px(u), end - px(v)];
-  const plate = name(x1, 14, 'Полиця') + contour(shelf(m, S).map(bt)) + circle(...bt([S / 2, m.port]), px(PORT / 2))
-    + along(top, end, x1 - 16, x1 + px(side) - 3, B) + along(end - px(LEDGE), end, x1 + px(S) + 22, x1 + px(S) + 3, LEDGE)
+  const plate = name(x1, 14, 'Полиця') + contour(shelf(S, B, T).map(([u, v]) => bt([S - u, v]))) + circle(...bt([S / 2, m.port]), px(PORT / 2))
+    + along(top, end, x1 - 16, x1 - 3, B)
+    + (px(m.half) < 34 ? '' : across(x1 + px(m.half), x1 + px(S), end - px(LEDGE + T) - 14, end - px(LEDGE + T) - 3, half)) + along(end - px(LEDGE), end, x1 + px(S) + 22, x1 + px(S) + 3, LEDGE)
     + across(x1, x1 + px(S), end + 24, end + 3, S);
   const far = wide ? k : Math.max(k, 1), sx = wide ? x1 + px(S) + 50 : (width - deep * far) / 2, below = wide ? floor : floor + 74 + high * far, st = ([y, z]) => [sx + (y - y0) * far, below - z * far];
   const foot = st([0, 0]), r = 30, turnAt = Math.PI / 2 + tilt, ray = (t) => [foot[0] + r * Math.cos(t), foot[1] - r * Math.sin(t)];
   const aside = name(sx, below - high * far - 14, 'Збоку') + contour(back.map(st)) + contour(rest.map(st)) + contour(tail.map(st)) + line(sx - 6, below, sx + deep * far + 6, below, 'dim')
     + `<path d="M${ray(Math.PI).map((v) => v.toFixed(1)).join(' ')}A${r} ${r} 0 0 1 ${ray(turnAt).map((v) => v.toFixed(1)).join(' ')}" fill="none" stroke="var(--mute)" stroke-width="1"/>`
     + note(foot[0] - r - 6, below + 18, [`${m.angle}°`]);
-  const rows = [`Гніздо ${n} × ${T}, шип ${n} мм`, `Арка: отвір ${ARCH}, центр ${AXIS} мм від низу`, `Під кабель: отвір ${PORT}, центр ${m.port} мм від краю`], foots = below + (wide ? 58 : 46);
-  return plan(width, foots + 46, `Креслення підставки: спинка ${H} на ${S} мм із гніздом ${n} на ${T}, полиця ${B} на ${S} з шипом ${n} мм, спинка нахилена під ${m.angle} градусів`,
+  const rows = [`Пази ${half} × ${T} мм, до середини дошки`, `Арка: отвір ${ARCH}, центр ${AXIS} мм від низу`, `Під кабель: отвір ${PORT}, центр ${m.port} мм від краю`], foots = below + (wide ? 58 : 46);
+  return plan(width, foots + 46, `Креслення підставки: спинка ${H} на ${S} мм і полиця ${B} на ${S}, у кожній паз ${half} на ${T} мм, спинка нахилена під ${m.angle} градусів`,
     front + plate + aside + note(Math.max(6, Math.min(x0, width - 300)), foots, rows));
 }
 
@@ -471,10 +464,10 @@ function validate(cfg) {
   if ([F, S, T, L].some((v) => !(v > 0))) return 'Уведіть усі розміри.';
   if (F < 110 || F > 200) return 'Телефон має бути від 110 до 200 мм заввишки. Для планшета потрібна ширша підставка.';
   if (S < 70 || S > 130) return 'Дошка має бути від 70 до 130 мм завширшки.';
-  if (T < 12 || T > 25) return 'Дошка має бути від 12 до 25 мм завтовшки: у тоншій шип хитатиметься, а товща закриє штекер.';
+  if (T < 8 || T > 25) return 'Дошка має бути від 8 до 25 мм завтовшки: тонша в пазах зламається, а товща закриє штекер.';
   const least = Math.max(80, five(F * .6));
-  if (L < least) return `Шип закороткий: хоча б ${least} мм, інакше підставка перекинеться назад, коли торкнутися екрана вгорі.`;
-  if (L > 160) return 'Шип задовгий: щонайбільше 160 мм, інакше спинка стане майже прямо й телефон падатиме вперед.';
+  if (L < least) return `Ніжка закоротка: хоча б ${least} мм, інакше підставка перекинеться назад, коли торкнутися екрана вгорі.`;
+  if (L > 160) return 'Ніжка задовга: щонайбільше 160 мм, інакше спинка стане майже прямо й телефон падатиме вперед.';
   return '';
 }
 
@@ -483,11 +476,11 @@ function advice(cfg, students, spare) {
   return {
     summary: `Дошки ${S} × ${T} мм піде ${metres(m.plank * sets)} м. Ні клею, ні шурупів не треба. Пропили й невеликий запас на торці враховано.`,
     prepare: [
-      `Беріть суху стругану дошку без сучків. Кожному учневі дайте відрізок ${m.plank / 10} см. Обрізки з боків шипа лишіть: на них зручно пробувати випалювач.`,
-      `Товщину дошки поміряйте штангенциркулем. Якщо вона не ${T} мм, впишіть свою вище: від неї залежить висота гнізда.`,
-      'Кут спинки задає довжина шипа: довший шип ставить її прямше. Дайте групам різну довжину, і хай порівняють кути. Тангенс кута дорівнює довжині шипа, поділеній на 55.',
+      `Беріть суху стругану дошку без сучків. Кожному учневі дайте відрізок ${m.plank / 10} см. Дошку, тоншу за 15 мм, краще взяти бамбукову або замінити фанерою: соснова біля паза легко тріскається.`,
+      `Товщину дошки поміряйте штангенциркулем. Якщо вона не ${T} мм, впишіть свою вище: від неї залежить ширина пазів.`,
+      'Кут спинки задає довжина ніжки: довша ставить її пряміше. Дайте групам різну довжину, і хай порівняють кути. Тангенс кута дорівнює довжині ніжки, поділеній на 55.',
       `Отвори ${PORT} і ${ARCH} мм свердліть перовим свердлом або свердлом Форстнера, найкраще на верстаті. Немає ${ARCH} мм? Арку можна випиляти лобзиком.`,
-      'Гніздо в товстій дошці ручним лобзиком пиляти довго. Якщо час обмежений, пройдіть його електролобзиком самі, а учням лишіть підгонку напилком.',
+'Перед роботою дайте всім випиляти пробний паз на обрізку. На з’єднанні в півдерева видно кожен зайвий міліметр: з широким пазом спинка хилитатиметься.',
       'Щоб дерево було темне, як горіх, покрийте його морилкою до олії. Випалений малюнок на темному видно гірше, тому лінії робіть глибші.',
       RAGS,
     ],
@@ -500,12 +493,12 @@ export default {
   grade: '7–8 клас',
   material: 'дерево',
   lead: 'Дві деталі, жодного шурупа',
-  about: 'Шип полиці проходить крізь спинку, спускається до столу й стає задньою ніжкою. Тому підставка тримається без клею й розбирається. Кабель іде крізь отвір у полиці та арку, тож телефон заряджається стоячи.',
+  about: 'Дві дощечки складено навхрест у півдерева: у кожній паз до середини, і вони заходять одна в одну. Полиця спереду тримає телефон, а ззаду стає ніжкою. Клею й шурупів немає, тому підставка розбирається й лягає в сумку. Кабель іде крізь отвір у полиці та арку.',
 
   defaults: { F: 160, S: 90, T: 18, L: 120 },
-  summary: (cfg) => `телефон до ${cfg.F} мм, дошка ${cfg.S} × ${cfg.T} мм, шип ${cfg.L} мм, нахил ${marks(cfg).angle}°`,
-  sizesNote: 'Телефон міряйте в чохлі, під нього рахується висота спинки. Довжину шипа міряйте позаду спинки: що він довший, то пряміше стоїть спинка.',
-  sizes: [['F', 'Висота телефона'], ['S', 'Ширина дошки'], ['T', 'Товщина дошки'], ['L', 'Довжина шипа']],
+  summary: (cfg) => `телефон до ${cfg.F} мм, дошка ${cfg.S} × ${cfg.T} мм, ніжка ${cfg.L} мм, нахил ${marks(cfg).angle}°`,
+  sizesNote: 'Телефон міряйте в чохлі, під нього рахується висота спинки. Ніжка — це частина полиці позаду спинки: що вона довша, то пряміше стоїть спинка.',
+  sizes: [['F', 'Висота телефона'], ['S', 'Ширина дошки'], ['T', 'Товщина дошки'], ['L', 'Довжина ніжки']],
   choices: [],
 
   looks: [['parts', 'Деталі'], ['apart', 'З’єднання'], ['ready', 'Готова']],
@@ -515,7 +508,7 @@ export default {
 
   // Критерій, далі що означає 3, 2 і 1 бал
   criteria: [
-    ['З’єднання', 'шип заходить туго, уступи прилягають', 'шип трохи бовтається', 'шип випадає або гніздо тріснуло'],
+    ['З’єднання', 'складається туго, кромки збігаються', 'трохи бовтається', 'розпадається або дощечка тріснула'],
     ['Стійкість', 'не хитається, телефон стоїть надійно', 'ледь хитається', 'телефон сповзає або підставка падає'],
     ['Отвори', 'кабель проходить вільно, краї чисті', 'є сколи навколо отворів', 'штекер не проходить'],
     ['Оздоблення', 'малюнок чіткий, дерево гладеньке', 'є подряпини або темні плями', 'багато нерівностей, лінії криві'],

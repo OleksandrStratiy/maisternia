@@ -17,7 +17,7 @@
 //           grain   — напрям волокон, кут у радіанах від осі u
 //           layers  — скільки шарів шпону видно на торці фанери
 //           face, rims — інший матеріал на обрисі та на ребрах: rims: { номер ребра: 'white' }
-//           cuts    — наскрізні вирізи всередині деталі, такі самі обриси, як shape
+//           split   — true, коли в деталі є пази: волокна на них уриваються
 //           over    — малюнок на самій деталі, сусідні його закривають: пляма { path, fill } або лінія
 //                     { path, stroke, width, dash }, товщина й штрихи в міліметрах
 //   labels  підписи з виноскою { at, by: [dx, dy] або 'top', text }, «|» переносить рядок
@@ -323,21 +323,31 @@ export function paint(scene, view, options) {
 
   /** Деталь довільного обрису: видно сам обрис і ті ребра, що дивляться на нас. */
   function outline(item, hinge) {
-    const { axis, shape, mat, layers = 0, cuts = [] } = item, far = item.a[axis], near = item.b[axis];
+    const { axis, shape, mat, layers = 0 } = item, far = item.a[axis], near = item.b[axis];
     const point = ([u, v], d) => at(axis === 1 ? [u, d, v] : [u, v, d], hinge), edge = EDGE[mat], thin = print ? .7 : 1.1;
     const c = Math.cos(hinge?.angle || 0), s = Math.sin(hinge?.angle || 0), view = [1, c + s, c - s];      // напрям погляду за осями деталі
     const spin = (n) => [n[0], n[1] * c - n[2] * s, n[1] * s + n[2] * c], facing = ({ normal: n }) => n[0] * view[0] + n[1] * view[1] + n[2] * view[2] > .01;
-    const front = [shape, ...cuts].map((line) => polygon(line.map((p) => point(p, near)))).join('');
-    const quad = (rim) => ({ ...rim, quad: polygon([point(rim.p, far), point(rim.q, far), point(rim.q, near), point(rim.p, near)]) });
-    const seen = rims(item).filter(facing).map(quad);
-    const inner = cuts.flatMap((line) => rims({ shape: line, axis })).map((rim) => ({ ...rim, i: 'cut', normal: rim.normal.map((v) => -v) })).filter(facing).map(quad);
+    const front = polygon(shape.map((p) => point(p, near)));
+    const seen = rims(item).filter(facing)
+      .map((rim) => ({ ...rim, quad: polygon([point(rim.p, far), point(rim.q, far), point(rim.q, near), point(rim.p, near)]) }));
+    // Стінку паза може закривати передній край: малюємо ребра від дальніх до ближчих
+    const depth = ({ p, q }) => (p[0] + q[0]) * view[0] + (p[1] + q[1]) * view[axis === 1 ? 2 : 1];
+    if (item.split) seen.sort((a, b) => depth(a) - depth(b));
+
+    const sharp = (rim) => {
+      const before = seen.find((other) => other.i === (rim.i + shape.length - 1) % shape.length);
+      return before && before.normal.reduce((sum, n, axis3) => sum + n * rim.normal[axis3], 0) < .93 ? `M${xy(point(rim.p, far))}L${xy(point(rim.p, near))}` : '';
+    };
+    const corner = (path) => (path ? `<path d="${path}" stroke="${edge}" stroke-width="${thin}"/>` : '');
 
     // Темний контур під усім, далі ребра без ліній між ними: заокруглення виходить гладеньке
-    let svg = `<path d="${[...inner, ...seen].map((rim) => rim.quad).join('')}" fill="${edge}" stroke="${edge}" stroke-width="${thin * 1.6}" stroke-linejoin="round"/>`;
-    for (const { i, normal, quad } of [...inner, ...seen]) {
+    let svg = `<path d="${seen.map((rim) => rim.quad).join('')}" fill="${edge}" stroke="${edge}" stroke-width="${thin * 1.6}" stroke-linejoin="round"/>`;
+    for (const rim of seen) {
+      const { i, normal, quad } = rim;
       const own = item.rims?.[i] || mat, rgb = shade(own, spin(normal));
       if (WOODEN.has(own)) [.95, .9, .84].forEach((f, n) => { rgb[n] = Math.round(rgb[n] * f); });
       svg += `<path d="${quad}" fill="rgb(${rgb})" stroke="rgb(${rgb})" stroke-width=".6"/>`;
+      if (item.split) svg += corner(sharp(rim));
     }
     const wood = seen.filter(({ i }) => WOODEN.has(item.rims?.[i] || mat));
     if (layers) {
@@ -345,14 +355,11 @@ export function paint(scene, view, options) {
       const d = Array.from({ length: Math.floor(layers / 2) }, (_, n) => far + step * (n * 2 + 1.5));
       svg += `<path d="${d.map((h) => wood.map(({ p, q }) => `M${xy(point(p, h))}L${xy(point(q, h))}`).join('')).join('')}" fill="none" stroke="${edge}" stroke-opacity="${print ? .4 : .5}" stroke-width="${Math.max(step * k * .8, .5).toFixed(2)}"/>`;
     }
-    const sharp = seen.flatMap((rim) => {
-      const before = seen.find((other) => other.i === (rim.i + shape.length - 1) % shape.length);
-      return before && before.normal.reduce((sum, n, axis3) => sum + n * rim.normal[axis3], 0) < .93 ? `M${xy(point(rim.p, far))}L${xy(point(rim.p, near))}` : '';
-    }).join('');
-    if (sharp) svg += `<path d="${sharp}" stroke="${edge}" stroke-width="${thin}"/>`;
 
-    const main = item.face || mat, normal = axis === 1 ? [0, 1, 0] : [0, 0, 1], rgb = shade(main, spin(normal)), open = cuts.length ? ' fill-rule="evenodd"' : '';
-    svg += `<path d="${front}" fill="rgb(${rgb})"${open} stroke="${edge}" stroke-width="${thin}" stroke-linejoin="round"/>`;
+    if (!item.split) svg += corner(seen.map(sharp).join(''));
+
+    const main = item.face || mat, normal = axis === 1 ? [0, 1, 0] : [0, 0, 1], rgb = shade(main, spin(normal));
+    svg += `<path d="${front}" fill="rgb(${rgb})" stroke="${edge}" stroke-width="${thin}" stroke-linejoin="round"/>`;
     if (item.bevel) {
       const bright = rgb.map((c, i) => Math.round(c + (255 - c) * [.5, .42, .3][i]));
       svg += `<path d="${seen.map(({ p, q }) => `M${xy(point(p, near))}L${xy(point(q, near))}`).join('')}" stroke="rgb(${bright})" stroke-width="${(item.bevel * k * .7).toFixed(1)}" stroke-linecap="round"/>`
@@ -370,18 +377,18 @@ export function paint(scene, view, options) {
     return svg + written(item, axis);
   }
 
-  /** Волокна вздовж деталі: рівнобіжні лінії, обрізані її обрисом і вирізами. */
-  function fibres({ id, shape, grain, cuts: windows = [] }) {
+  /** Волокна вздовж деталі: рівнобіжні лінії, обрізані її обрисом. */
+  function fibres({ id, shape, grain, split }) {
     const random = seeded(id), c = Math.cos(grain), s = Math.sin(grain);
-    const flat = [shape, ...windows].map((line) => line.map(([u, v]) => [u * c + v * s, v * c - u * s])), back = (p, q) => [p * c - q * s, p * s + q * c];
-    const low = Math.min(...flat[0].map((p) => p[1])), span = Math.max(...flat[0].map((p) => p[1])) - low, count = clamp(Math.round(span / 13), 2, 9);
+    const flat = shape.map(([u, v]) => [u * c + v * s, v * c - u * s]), back = (p, q) => [p * c - q * s, p * s + q * c];
+    const low = Math.min(...flat.map((p) => p[1])), span = Math.max(...flat.map((p) => p[1])) - low, count = clamp(Math.round(span / 13), 2, 9);
     return Array.from({ length: count }, (_, n) => {
       const q = low + span * (n + .3 + random() * .4) / count, bend = (random() - .5) * span / count * .8;
-      const ends = flat.flatMap((line) => line.flatMap(([p0, q0], i) => {
-        const [p1, q1] = line[(i + 1) % line.length];
+      const ends = flat.flatMap(([p0, q0], i) => {
+        const [p1, q1] = flat[(i + 1) % flat.length];
         return (q0 > q) !== (q1 > q) ? [p0 + (p1 - p0) * (q - q0) / (q1 - q0)] : [];
-      })).sort((p0, p1) => p0 - p1);
-      const parts = windows.length ? ends.flatMap((p, i) => (i % 2 ? [[ends[i - 1], p]] : [])) : ends.length > 1 ? [[ends[0], ends[ends.length - 1]]] : [];
+      }).sort((p0, p1) => p0 - p1);
+      const parts = split ? ends.flatMap((p, i) => (i % 2 ? [[ends[i - 1], p]] : [])) : ends.length > 1 ? [[ends[0], ends[ends.length - 1]]] : [];
       return parts.map(([from, to]) => {
         const long = to - from, a = from + long * (.03 + random() * .14), b = to - long * (.03 + random() * .14);
         return [back(a, q), back((a + b) / 2, q + bend), back(b, q)];
