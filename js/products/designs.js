@@ -37,11 +37,12 @@ export function together(list) {
   const all = createScene();
   list.forEach(([scene, dx, dy], n) => {
     const move = (p) => p.map((v, i) => v + ([dx, dy][i] || 0)), along = (p, axis) => [p[0] + dx, p[1] + (axis === 2 ? dy : 0)];
-    for (const { draw, shape, holes, over, ...item } of scene.items) {
+    for (const { draw, shape, holes, over, cuts, cast, ...item } of scene.items) {
       all.items.push({
         ...item, id: `${item.id}-${n}`, a: move(item.a), b: move(item.b),
         holes: shape ? holes.map((h) => ({ ...h, at: along(h.at, item.axis) })) : holes,
-        ...(shape && { shape: shape.map((p) => along(p, item.axis)), over: over?.map((m) => ({ ...m, path: m.path.map(move) })) }),
+        ...(shape && { shape: shape.map((p) => along(p, item.axis)), over: over?.map((m) => ({ ...m, path: m.path.map(move) })), cuts: cuts?.map((cut) => cut.map((p) => along(p, item.axis))) }),
+        ...(cast && { cast: cast.map(move) }),
         ...(draw && { draw: (tools) => draw({ ...tools, at: (p) => tools.at(move(p)) }) }),
       });
     }

@@ -5,6 +5,7 @@
 //   items   бруски { id, a, b, grain, mat }: a і b — протилежні кути, grain — вісь волокон (0 x, 1 y, 2 z)
 //           lid     — обертається разом із кришкою (scene.hinge); так само нахиляють увесь виріб
 //           fly     — висить у повітрі, тіні не дає
+//           cast    — точки, що дають тінь замість кутів; лише так її дає й те, що малює draw
 //           decals  — накладки на грань (клей, стрічка); з rel: true координати від кута a, а не від столу
 //           holes   — отвори { face, at: [u, v], r, depth, wall, floor, dot }, at міряємо від кута a
 //           plates  — тонкі деталі, приклеєні до грані { face, shape: [[u, v], …], thick, fill, side }
@@ -18,6 +19,7 @@
 //           layers  — скільки шарів шпону видно на торці фанери
 //           face, rims — інший матеріал на обрисі та на ребрах: rims: { номер ребра: 'white' }
 //           split   — true, коли в деталі є пази: волокна на них уриваються
+//           cuts    — наскрізні віконця [[u, v], …] у тих самих координатах, що й shape: крізь них видно, що позаду
 //           over    — малюнок на самій деталі, сусідні його закривають: пляма { path, fill } або лінія
 //                     { path, stroke, width, dash }, товщина й штрихи в міліметрах
 //   labels  підписи з виноскою { at, by: [dx, dy] або 'top', text }, «|» переносить рядок
@@ -34,15 +36,31 @@ const COLOR = {
   block: [190, 136, 82],  sand:  [150, 86, 68],   steel: [226, 232, 240],
   dark:  [46, 60, 92],    bench: [148, 110, 84],  hair:  [96, 66, 44],
   ply:   [246, 224, 184], white: [250, 251, 252], glow:  [255, 249, 224],
+  oak:   [206, 158, 104], oiledoak: [178, 118, 62],
+  // Фетр
+  orange: [240, 130, 54], cream: [255, 243, 218], coal: [58, 56, 70], brown: [158, 106, 76],
+  grey: [196, 202, 220], pink: [248, 172, 184], yellow: [252, 200, 66],
 };
 const EDGE = {
   wood: '#7a4c1c', lac: '#744312', slat: '#7a4c1c', block: '#54350f', sand: '#4a2317',
   steel: '#56647b', dark: '#0e182d', bench: '#4f321d', hair: '#2e1d10', ply: '#7a5a2c', white: '#8791a3', glow: '#c9a24a',
+  oak: '#5a3412', oiledoak: '#4a270c',
+  orange: '#8a3d0c', cream: '#a08a5c', coal: '#14131c', brown: '#4f2e1c', grey: '#626c88', pink: '#a85566', yellow: '#94690c',
 };
-const WOODEN = new Set(['wood', 'lac', 'slat', 'bench', 'ply']);
+const WOODEN = new Set(['wood', 'lac', 'slat', 'bench', 'ply', 'oak', 'oiledoak']);
 const FONT = `FiraC,'Arial Narrow',sans-serif`;
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+/** Колір матеріалу за освітленості light від 0 до 1. На папері вдвічі блідіший. */
+export function tint(mat, light, print) {
+  const base = COLOR[mat], warm = base[0] > base[2], shine = { glow: .8 + light / 5, white: .5 + light / 2 }[mat] ?? light;
+  return base.map((c, i) => {
+    const lit = c * shine ** (warm ? [.62, 1.05, 1.5][i] : 1);
+    return Math.round(print ? 255 - (255 - lit) * .5 : lit);
+  });
+}
+export const edgeOf = (mat) => EDGE[mat];
 
 const project = (p) => [(p[0] - p[1]) * COS30, (p[0] + p[1]) / 2 - p[2]];
 
@@ -184,8 +202,8 @@ export function paint(scene, view, options) {
 
   // Тінь на столі
   if (!print && scene.ground != null) {
-    const d = scene.items.filter((item) => !item.draw && !item.fly).map((item) => polygon(hull(
-      corners(item).map((c) => turn(c, item.lid && scene.hinge)).map((c) => {
+    const d = scene.items.filter((item) => item.cast || (!item.draw && !item.fly)).map((item) => polygon(hull(
+      (item.cast || corners(item)).map((c) => turn(c, item.lid && scene.hinge)).map((c) => {
         const up = c[2] - scene.ground;
         return at([c[0] + up * .42, c[1] - up * .2, scene.ground]);
       })))).join('');
@@ -195,11 +213,7 @@ export function paint(scene, view, options) {
   /** Світло: верх найясніший, правий бік найтемніший. */
   function shade(mat, normal) {
     const light = [.72, .87, 1].reduce((sum, f, i) => sum + normal[i] ** 2 * (normal[i] >= 0 ? f : .62), 0);
-    const base = COLOR[mat], warm = base[0] > base[2], shine = { glow: .8 + light / 5, white: .5 + light / 2 }[mat] ?? light;
-    return base.map((c, i) => {
-      const lit = c * shine ** (warm ? [.62, 1.05, 1.5][i] : 1);
-      return Math.round(print ? 255 - (255 - lit) * .5 : lit);
-    });
+    return tint(mat, light, print);
   }
 
   /** Напис олівцем на грані. */
@@ -327,7 +341,7 @@ export function paint(scene, view, options) {
     const point = ([u, v], d) => at(axis === 1 ? [u, d, v] : [u, v, d], hinge), edge = EDGE[mat], thin = print ? .7 : 1.1;
     const c = Math.cos(hinge?.angle || 0), s = Math.sin(hinge?.angle || 0), view = [1, c + s, c - s];      // напрям погляду за осями деталі
     const spin = (n) => [n[0], n[1] * c - n[2] * s, n[1] * s + n[2] * c], facing = ({ normal: n }) => n[0] * view[0] + n[1] * view[1] + n[2] * view[2] > .01;
-    const front = polygon(shape.map((p) => point(p, near)));
+    const cuts = item.cuts || [], front = [shape, ...cuts].map((ring) => polygon(ring.map((p) => point(p, near)))).join('');
     const seen = rims(item).filter(facing)
       .map((rim) => ({ ...rim, quad: polygon([point(rim.p, far), point(rim.q, far), point(rim.q, near), point(rim.p, near)]) }));
     // Стінку паза може закривати передній край: малюємо ребра від дальніх до ближчих
@@ -358,8 +372,16 @@ export function paint(scene, view, options) {
 
     if (!item.split) svg += corner(seen.map(sharp).join(''));
 
+    // Стінки віконець: видно ті, що дивляться на нас, а зайве закриє сам обрис
+    for (const cut of cuts) {
+      for (const { p, q, normal: n } of rims({ shape: cut, axis })) {
+        const normal = n.map((v) => -v), rgb = shade(mat, spin(normal)).map((v, i) => Math.round(v * [.86, .78, .7][i]));
+        if (facing({ normal })) svg += `<path d="${polygon([point(p, far), point(q, far), point(q, near), point(p, near)])}" fill="rgb(${rgb})" stroke="rgb(${rgb})" stroke-width=".6"/>`;
+      }
+    }
+
     const main = item.face || mat, normal = axis === 1 ? [0, 1, 0] : [0, 0, 1], rgb = shade(main, spin(normal));
-    svg += `<path d="${front}" fill="rgb(${rgb})" stroke="${edge}" stroke-width="${thin}" stroke-linejoin="round"/>`;
+    svg += `<path d="${front}" fill="rgb(${rgb})" fill-rule="evenodd" stroke="${edge}" stroke-width="${thin}" stroke-linejoin="round"/>`;
     if (item.bevel) {
       const bright = rgb.map((c, i) => Math.round(c + (255 - c) * [.5, .42, .3][i]));
       svg += `<path d="${seen.map(({ p, q }) => `M${xy(point(p, near))}L${xy(point(q, near))}`).join('')}" stroke="rgb(${bright})" stroke-width="${(item.bevel * k * .7).toFixed(1)}" stroke-linecap="round"/>`
@@ -378,16 +400,16 @@ export function paint(scene, view, options) {
   }
 
   /** Волокна вздовж деталі: рівнобіжні лінії, обрізані її обрисом. */
-  function fibres({ id, shape, grain, split }) {
+  function fibres({ id, shape, cuts = [], grain = 0, split = cuts.length > 0 }) {
     const random = seeded(id), c = Math.cos(grain), s = Math.sin(grain);
-    const flat = shape.map(([u, v]) => [u * c + v * s, v * c - u * s]), back = (p, q) => [p * c - q * s, p * s + q * c];
+    const rings = [shape, ...cuts].map((ring) => ring.map(([u, v]) => [u * c + v * s, v * c - u * s])), flat = rings[0], back = (p, q) => [p * c - q * s, p * s + q * c];
     const low = Math.min(...flat.map((p) => p[1])), span = Math.max(...flat.map((p) => p[1])) - low, count = clamp(Math.round(span / 13), 2, 9);
     return Array.from({ length: count }, (_, n) => {
       const q = low + span * (n + .3 + random() * .4) / count, bend = (random() - .5) * span / count * .8;
-      const ends = flat.flatMap(([p0, q0], i) => {
-        const [p1, q1] = flat[(i + 1) % flat.length];
+      const ends = rings.flatMap((ring) => ring.flatMap(([p0, q0], i) => {
+        const [p1, q1] = ring[(i + 1) % ring.length];
         return (q0 > q) !== (q1 > q) ? [p0 + (p1 - p0) * (q - q0) / (q1 - q0)] : [];
-      }).sort((p0, p1) => p0 - p1);
+      })).sort((p0, p1) => p0 - p1);
       const parts = split ? ends.flatMap((p, i) => (i % 2 ? [[ends[i - 1], p]] : [])) : ends.length > 1 ? [[ends[0], ends[ends.length - 1]]] : [];
       return parts.map(([from, to]) => {
         const long = to - from, a = from + long * (.03 + random() * .14), b = to - long * (.03 + random() * .14);

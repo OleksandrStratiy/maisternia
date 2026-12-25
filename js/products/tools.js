@@ -1,6 +1,6 @@
 // tools.js: інструменти з брусків, спільні для різних виробів. Перший параметр — сцена з createScene().
 
-import { cylinder, twistBit, DARK, STEEL } from '../draw.js';
+import { cylinder, fretsawHalf, twistBit, DARK, STEEL } from '../draw.js';
 
 /** Брусок, обгорнутий шліфувальним папером. */
 export function sander(s, x, y, z, w = 66, d = 44) {
@@ -67,4 +67,11 @@ export function rag(s, x, z, to, y = 0) {
     const put = (list) => list.map(([a, b, c]) => at([x + a, y + b, z + c])), line = print ? '#000' : '#5d6c86';
     return `<path d="${polygon(put(edge))}" fill="${print ? '#eee' : '#e9eef7'}" stroke="${line}" stroke-width="1.2" stroke-linejoin="round"/>` + stroke(put(fold), print ? '#666' : '#8b99b2', 1.4);
   } });
+}
+
+/** Лобзик, пилка якого проходить крізь деталь у точці (x, y). Деталь лежить на висоті від 0 до top. */
+export function fretwork(s, [x, y], top) {
+  s.add('saw-low', [x - 1, y - 132, -114], [x + 1, y, -.1], 0, { framed: true, draw: fretsawHalf([x, y], 0, -52, true) });
+  s.add('saw-top', [x - 1, y - 132, top + .1], [x + 1, y, 80], 0, { framed: true, draw: fretsawHalf([x, y], top, 78, false) });
+  s.arrows.push({ path: [[x + 9, y + 9, top + 58], [x + 9, y + 9, top + 18]], both: true });
 }

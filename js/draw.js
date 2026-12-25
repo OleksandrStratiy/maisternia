@@ -148,3 +148,45 @@ export const fretsaw = ([x, y], z0, z1) => ({ at, stroke, print }) => {
     + stroke(grip, edge, print ? 13 : 16) + stroke(grip, print ? '#bbb' : '#b4452f', print ? 11 : 13.4)
     + stroke([at([x, y, z0]), at([x, y, z1])], print ? '#000' : '#eef2f7', 1.8) + clampAt(z0) + clampAt(z1);
 };
+
+/** Верхня або нижня половина лобзика, коли пилка стоїть посеред деталі: між ними малюється сама деталь. */
+export const fretsawHalf = ([x, y], z, end, low) => ({ at, stroke, print }) => {
+  const back = -132, frame = print ? '#666' : '#22304f', edge = print ? '#000' : '#0b1326', c = at([x, y, end]);
+  const path = (low ? [[x, y, end], [x, y + back + 14, end], [x, y + back, end + 12], [x, y + back, 40]] : [[x, y, end], [x, y + back + 14, end], [x, y + back, end - 12], [x, y + back, 40]]).map((p) => at(p));
+  const grip = [at([x, y, end - 4]), at([x, y, end - 62])];
+  return stroke(path, edge, print ? 7 : 9) + stroke(path, frame, print ? 5 : 6.6)
+    + (low ? stroke(grip, edge, print ? 13 : 16) + stroke(grip, print ? '#bbb' : '#b4452f', print ? 11 : 13.4) : '')
+    + stroke([at([x, y, z]), c], print ? '#000' : '#eef2f7', 1.8)
+    + `<circle cx="${f1(c[0])}" cy="${f1(c[1])}" r="5" fill="${print ? '#ddd' : '#dfe5ee'}" stroke="${edge}" stroke-width="1.2"/>`;
+};
+
+/** Ножиці: вістря в точці p, ручки в напрямку dir. */
+export const scissors = (p, dir) => (tools) => {
+  const q = held(p, dir, tools), { print } = tools, ink = print ? '#000' : STEEL[3], grip = print ? '#bbb' : '#b4452f';
+  const ring = (way) => { const c = q(98, way * 15), r = 12 * tools.k; return `<circle cx="${f1(c[0])}" cy="${f1(c[1])}" r="${f1(r)}" fill="none" stroke="${print ? '#000' : '#5e1f12'}" stroke-width="${f1(6.4 * tools.k)}"/><circle cx="${f1(c[0])}" cy="${f1(c[1])}" r="${f1(r)}" fill="none" stroke="${grip}" stroke-width="${f1(4.6 * tools.k)}"/>`; };
+  const blade = (way) => shape([q(0, way * 9), q(52, way * -1), q(88, way * -9), q(90, way * -4), q(54, way * 5)], print ? '#eee' : STEEL[0], ink);
+  const c = q(52);
+  return ring(1) + ring(-1) + blade(1) + blade(-1) + `<circle cx="${f1(c[0])}" cy="${f1(c[1])}" r="${f1(2.2 * tools.k)}" fill="${ink}"/>`;
+};
+
+/** Голка вістрям у точці p, у вушку нитка, що йде через точки thread. */
+export const needle = (p, dir, thread, color = '#fff') => (tools) => {
+  const q = held(p, dir, tools), { print, k } = tools, eye = q(41);
+  const line = smooth([eye, ...thread.map((t) => tools.at(t))]), wide = Math.max(1.1 * k, 1.5);
+  return `<path d="${line}" fill="none" stroke="${print ? '#000' : color}" stroke-width="${f1(wide)}" stroke-linecap="round"/>`
+    + shape([q(0), q(12, 1.1), q(44, 1.5), q(46, 0), q(44, -1.5), q(12, -1.1)], print ? '#fff' : STEEL[0], print ? '#000' : STEEL[3]);
+};
+
+/** Ялинова гілка через точки path з голками завдовжки long. */
+export const fir = (path, long = 17) => (tools) => {
+  const { at, print } = tools, line = path.map((p) => at(p)), marks = [], random = seeded(5);
+  for (let i = 0; i < line.length - 1; i++) {
+    const [a, b] = [line[i], line[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.atan2(b[1] - a[1], b[0] - a[0]), n = Math.round(L / 3.4);
+    for (let j = 0; j < n; j++) for (const way of [-1, 1]) {
+      const p = [a[0] + (b[0] - a[0]) * (j + random()) / n, a[1] + (b[1] - a[1]) * (j + random()) / n], turn = t + way * (.6 + random() * .5), r = long * tools.k * (.75 + random() * .4);
+      marks.push(`M${xy(p)}L${xy([p[0] + Math.cos(turn) * r, p[1] + Math.sin(turn) * r])}`);
+    }
+  }
+  const needles = (list, color, width) => `<path d="${list.join('')}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+  return needles(marks, print ? '#777' : '#0f3d2c', 2.6) + cord(path, 4.5, BARK)(tools) + needles(marks.filter((_, i) => i % 2), print ? '#999' : '#3f9a68', 1.9);
+};

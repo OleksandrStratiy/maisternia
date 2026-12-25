@@ -108,10 +108,10 @@ export class Stage {
 }
 
 /** Деталь довільного обрису зсунулася на d: отвори й лінії на ній рухаються разом із нею. */
-function carry({ axis, holes, over }, shape, d) {
+function carry({ axis, holes, over, cuts }, shape, d) {
   if (!axis) return {};
   const flat = [d[0], d[axis === 1 ? 2 : 1]], shift = (p) => p.map((v, i) => v + (p.length === 2 ? flat : d)[i]);
-  return { ...(shape && { shape: shape.map(shift) }), holes: holes.map((h) => ({ ...h, at: shift(h.at) })), over: over?.map((m) => ({ ...m, path: m.path.map(shift) })) };
+  return { ...(shape && { shape: shape.map(shift) }), holes: holes.map((h) => ({ ...h, at: shift(h.at) })), over: over?.map((m) => ({ ...m, path: m.path.map(shift) })), cuts: cuts?.map((cut) => cut.map(shift)) };
 }
 
 /** Звідки летить деталь. Стінка, розрізана на дві частини, починає з цілої, і навпаки. */
