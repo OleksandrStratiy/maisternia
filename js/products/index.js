@@ -8,6 +8,7 @@ import { cloud } from '../cloud.js';
 import { customProduct } from './custom.js';
 import organizer from './organizer.js';
 import pidhariache from './pidhariache.js';
+import igrashka from './igrashka.js';
 import lampa from './lampa.js';
 import brelok from './brelok.js';
 import prykrasy from './prykrasy.js';
@@ -16,7 +17,7 @@ import robot from './robot.js';
 import servetnytsia from './servetnytsia/index.js';
 import shkatulka from './shkatulka.js';
 
-const builtIn = [robot, pidstavka, servetnytsia, shkatulka, lampa, brelok, prykrasy, pidhariache, organizer];
+const builtIn = [robot, pidstavka, servetnytsia, shkatulka, lampa, brelok, prykrasy, pidhariache, organizer, igrashka];
 const CACHE = 'maisternia:products';
 
 let own = [];
