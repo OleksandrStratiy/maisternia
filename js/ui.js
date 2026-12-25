@@ -7,6 +7,9 @@ export const $$ = (selector, root = document) => [...root.querySelectorAll(selec
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Те саме для речень: число не відривається від «мм» на кінці рядка. */
+export const flow = (value) => esc(value).replace(/(\d) (?=(?:мм|см|хвилин)(?!\p{L}))/gu, '$1&nbsp;');
+
 /** plural(3, 'учень', 'учні', 'учнів') → «3 учні» */
 export function plural(n, one, few, many) {
   const last = n % 10, teen = n % 100 > 10 && n % 100 < 15;
@@ -21,6 +24,10 @@ export function ago(seconds) {
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} год`;
   return plural(Math.floor(seconds / 86400), 'день', 'дні', 'днів');
 }
+
+/** Код класу: самі цифри з того, що ввели, і навпаки, з пробілом для читання: «483 920». */
+export const codeOf = (text) => text.replace(/\D/g, '');
+export const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 const ICONS = {
   back: 'M15 5l-7 7 7 7',

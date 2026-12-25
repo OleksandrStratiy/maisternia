@@ -1,7 +1,7 @@
 // Картка на папері: A4, з квадратиками для позначок.
 
 import { picture } from '../iso.js';
-import { $, esc } from '../ui.js';
+import { $, esc, flow } from '../ui.js';
 
 export const partsTable = (parts, sets = 1) => {
   if (typeof parts[0] === 'string') return `<ul class="lines">${parts.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
@@ -19,21 +19,19 @@ export function fillSheet(item, sizes) {
     <h1>${esc(item.title)}</h1>
     <div class="id"><span>Учень</span><span>Клас</span></div>
     ${item.about ? `<p>${esc(item.about)}</p>` : ''}
-    ${item.scene ? `<div class="top">${picture(item.scene('parts', sizes), 290, 330, { size: 13, print: true })}${item.drawing(sizes, 380)}</div>`
-      : item.drawingPhoto || item.photo ? `<div class="top photo"><img src="${esc(item.drawingPhoto || item.photo)}" alt=""></div>` : ''}
-    ${parts.length ? partsTable(parts) : ''}
+    ${item.scene ? `<div class="top"><div>${picture(item.scene('parts', sizes), 290, 290, { size: 13, print: true })}${partsTable(parts)}</div>${item.drawing(sizes, 380)}</div>`
+      : `${item.drawingPhoto || item.photo ? `<div class="top photo"><img src="${esc(item.drawingPhoto || item.photo)}" alt=""></div>` : ''}${parts.length ? partsTable(parts) : ''}`}
     <div class="two">${item.kit(sizes).map(([name, list]) => `<div><h2>${name}</h2><ul>${list.map((i) => `<li>${box(i)}</li>`).join('')}</ul></div>`).join('')}</div>
-    <h2>За що даємо бали</h2>
-    <table><tbody>${item.criteria.map((c) => `<tr><td><b>${esc(c[0])}</b></td><td>${esc(c[1])}</td><td class="num">___ з 3</td></tr>`).join('')}</tbody></table>
-    <div class="page"></div>
-    ${steps.map((step, i) => `<div class="step">
-      <div>${image(step, 166, 114)}</div>
+    <div class="howto">${steps.map((step, i) => `<div class="step">
+      <div>${image(step, 182, 118)}</div>
       <div><h3>${i + 1}. ${esc(step.title)}</h3>
-        ${step.text.map((t) => `<p>${esc(t.replace(' на вкладці «Креслення»', ' на кресленні'))}</p>`).join('')}
+        ${step.text.map((t) => `<p>${flow(t.replace(' на вкладці «Креслення»', ' на кресленні'))}</p>`).join('')}
         ${step.warn ? `<p><b>${esc(step.warn)}</b></p>` : ''}
         <p>${step.teacher?.first ? box(`Учитель: ${step.teacher.text}`) : ''}${step.checks.map(box).join('')}${step.teacher && !step.teacher.first ? box(`Учитель: ${step.teacher.text}`) : ''}</p>
         ${step.pause ? `<p><b>Пауза.</b> ${esc(step.pause)}</p>` : ''}
-      </div></div>`).join('')}`;
+      </div></div>`).join('')}</div>
+    <div class="score"><h2>За що даємо бали</h2>
+    <table><tbody>${item.criteria.map((c) => `<tr><td><b>${esc(c[0])}</b></td><td>${esc(c[1])}</td><td class="num">___ з 3</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 export async function printCard(item, sizes) {

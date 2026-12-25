@@ -1,13 +1,14 @@
 // Каталог виробів: вбудовані лежать у цій папці, додані вчителем приходять із бази.
 //
 // Щоб додати ще один вбудований виріб із кресленими малюнками, зробіть файл
-// за зразком shkatulka.js і допишіть його в список builtIn.
+// за зразком robot.js або shkatulka.js і допишіть його в список builtIn.
 
 import { cloud } from '../cloud.js';
 import { customProduct } from './custom.js';
+import robot from './robot.js';
 import shkatulka from './shkatulka.js';
 
-const builtIn = [shkatulka];
+const builtIn = [robot, shkatulka];
 const CACHE = 'maisternia:products';
 
 let own = [];
@@ -18,8 +19,14 @@ export const product = (id) => products().find((p) => p.id === id);
 
 /** Перечитати вироби з бази. Без інтернету лишаються ті, що були. */
 export async function loadProducts() {
-  if (!cloud.available) return;
+  if (!cloud.connected) return;
   const rows = await cloud.products();
   own = rows.map(customProduct);
   try { localStorage.setItem(CACHE, JSON.stringify(rows.filter((r) => r.published))); } catch { /* пам’ять зайнята */ }
+}
+
+/** Забути вироби того, хто вийшов: на спільному комп’ютері наступний їх не побачить. */
+export function forgetProducts() {
+  own = [];
+  try { localStorage.removeItem(CACHE); } catch { /* нічого */ }
 }

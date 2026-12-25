@@ -36,8 +36,8 @@ export class Stage {
     svg.innerHTML = paint(state.scene, state.view, { size: state.size, w, h, notes });
   }
 
-  /** Показати намальовану сцену. still — без руху. */
-  scene(scene, { still = false } = {}) {
+  /** Показати намальовану сцену. still — без руху, time — скільки летять деталі, мс. */
+  scene(scene, { still = false, time = 620 } = {}) {
     const { w, h } = this.box(), size = w < 520 ? 15 : 17;
     const from = this.now, to = { scene, size, view: fit(scene, w, h, size) };
     cancelAnimationFrame(this.frame);
@@ -53,8 +53,8 @@ export class Stage {
     const hinge0 = from.scene.hinge, angle0 = hinge0?.angle || 0, hinge = scene.hinge || hinge0;
     const start = performance.now();
 
-    const tick = (time) => {
-      const t = clamp((time - start) / 620, 0, 1), e = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+    const tick = (moment) => {
+      const t = clamp((moment - start) / time, 0, 1), e = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
       if (t >= 1) {
         this.frame = 0;
         this.now = to;

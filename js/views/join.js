@@ -2,19 +2,14 @@
 
 import { cloud } from '../cloud.js';
 import * as store from '../store.js';
-import { $, esc, toast, busy } from '../ui.js';
+import { $, esc, toast, busy, codeOf, spaced } from '../ui.js';
+import { bluePage } from './cards.js';
+import { enterNote } from './enter.js';
 
 const PENDING = 'maisternia:code';      // код, з яким людина пішла входити через Google
 
 export const pendingCode = () => { try { return localStorage.getItem(PENDING); } catch { return null; } };
 const remember = (code) => { try { code ? localStorage.setItem(PENDING, code) : localStorage.removeItem(PENDING); } catch { /* нічого */ } };
-const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
-
-/** Вбудовані браузери месенджерів Google не пускає. */
-export const inApp = () => /; wv\)|Telegram|Viber|FBAN|FBAV|Instagram/i.test(navigator.userAgent);
-export const signInButton = (look = 'go light') => `
-  <button type="button" class="${look}" data-enter>Увійти через Google</button>
-  ${inApp() ? '<p class="small">Ця сторінка відкрита всередині іншої програми, і Google може не пустити. Відкрий її в Chrome або Safari.</p>' : ''}`;
 
 export const joinForm = (code = '') => `
   <form class="join" id="join">
@@ -28,7 +23,7 @@ export function bindJoin(root, done) {
   const form = $('#join', root);
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const error = $('.err', form), code = form.code.value.replace(/\D/g, '');
+    const error = $('.err', form), code = codeOf(form.code.value);
     error.textContent = '';
     if (code.length !== 6) { error.textContent = 'У коді шість цифр. Він на дошці або у вчителя.'; return; }
     busy($('button', form), async () => {
@@ -44,15 +39,23 @@ export function bindJoin(root, done) {
 }
 
 export function join(root, { go, bar }, code) {
-  bar({ back: { href: '#/', title: 'Клас' } });
-  if (cloud.user) {
+  bar({ back: { href: '#/', title: 'Майстерня' } });
+  const page = (title, text, rest) => {
+    root.innerHTML = bluePage(`<h1>${title}</h1><p>${text}</p>${rest}`);
+  };
+
+  if (cloud.teacher) {
     remember(null);
-    root.innerHTML = `<section class="hero single"><div class="hero-text"><h1>Приєднайся до класу</h1>
-      <p>${cloud.me?.class ? `Зараз ти в класі ${esc(cloud.me.class.name)}. Після цього перейдеш у новий.` : 'Перевір, чи правильно написане ім’я: його бачитиме вчитель.'}</p>${joinForm(code)}</div></section>`;
+    page('Це посилання для учнів', 'Ви увійшли як учитель. Учень відкриває його на своєму телефоні й потрапляє в клас.', '<a class="go light" href="#/klasy">До моїх класів</a>');
+  } else if (cloud.user) {
+    remember(null);
+    page('Приєднайся до класу', cloud.me?.class ? `Зараз ти в класі ${esc(cloud.me.class.name)}. Після цього перейдеш у новий.` : 'Перевір, чи правильно написане ім’я: його бачитиме вчитель.',
+      joinForm(code) + (cloud.newcomer ? '<p class="small"><a href="#/rol">Я не учень, а вчитель</a></p>' : ''));
     bindJoin(root, () => go('#/'));
   } else {
-    remember(code);
-    root.innerHTML = `<section class="hero single"><div class="hero-text"><h1>Клас ${spaced(code)}</h1>
-      <p>Увійди через Google, і вчитель бачитиме, на якому ти кроці. Паролів придумувати не треба.</p>${signInButton()}</div></section>`;
+    if (cloud.connected) remember(code);
+    page(`Клас ${spaced(code)}`, 'Увійди через Google, і вчитель бачитиме, на якому ти кроці. Паролів придумувати не треба.',
+      `<button type="button" class="go light" data-enter="student"${cloud.connected ? '' : ' disabled'}>Увійти через Google</button>${enterNote()}
+       <p class="small">Не виходить? <a href="#/vyroby">Працюй без акаунта</a>: картки ті самі, але вчитель не бачитиме позначок.</p>`);
   }
 }

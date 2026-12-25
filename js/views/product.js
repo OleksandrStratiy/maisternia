@@ -4,8 +4,8 @@ import { cloud } from '../cloud.js';
 import * as store from '../store.js';
 import { product } from '../products/index.js';
 import { Stage } from '../stage.js';
-import { $, esc, icon, toast, ask, busy, explain, plural } from '../ui.js';
-import { stepBar } from './home.js';
+import { $, esc, flow, icon, toast, ask, busy, explain, plural } from '../ui.js';
+import { stepBar } from './cards.js';
 import { fillSheet, printCard, partsTable } from './sheet.js';
 
 let look = '';               // який малюнок обрано на вкладці «Креслення»
@@ -19,7 +19,8 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     root.innerHTML = '<p class="wait">Шукаю цей виріб…</p>';
     return undefined;
   }
-  bar({ back: { href: cloud.teacher ? '#/vyroby' : '#/', title: item.title } });
+  const home = cloud.user && !cloud.teacher ? '#/' : '#/vyroby';      // в учня каталог на головній сторінці
+  bar({ back: { href: home, title: item.title } });
 
   let classes = null;        // класи вчителя
   const group = () => classes?.find((c) => c.id === chosenClass);
@@ -73,7 +74,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       <h2>${esc(item.lead)}</h2>
       ${item.about ? `<p>${esc(item.about)}</p>` : ''}
       <div class="row"><a class="go" href="#/vyrib/${esc(item.id)}/kroky">${fresh ? 'Почати роботу' : p.done === p.total ? 'Переглянути кроки' : `Продовжити: ${esc(p.step.title.toLowerCase())}`}</a>
-        ${cloud.teacher && item.own ? `<a class="alt" href="#/redaktor/${esc(item.id)}">Редагувати</a>` : ''}</div>
+        ${cloud.teacher && item.mine ? `<a class="alt" href="#/redaktor/${esc(item.id)}">Редагувати</a>` : ''}</div>
       ${parts.length || item.drawing || item.drawingPhoto ? '<h3>Розміри</h3>' : ''}
       ${item.drawing ? '<div id="drawing"></div>' : item.drawingPhoto ? `<img class="photo" src="${esc(item.drawingPhoto)}" alt="Креслення">` : ''}
       ${parts.length ? partsTable(parts) : ''}
@@ -111,21 +112,21 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     const locked = step.teacher?.first && !state.approved;
     const previous = p.steps[p.index - 1], next = p.steps[p.index + 1];
     const checks = step.checks.map((text, i) =>
-      `<label class="ck"><input type="checkbox" id="ck${i}" data-ck="${i}"${ticks[i] ? ' checked' : ''}${locked ? ' disabled' : ''}><span>${esc(text)}</span></label>`).join('');
+      `<label class="ck"><input type="checkbox" id="ck${i}" data-ck="${i}"${ticks[i] ? ' checked' : ''}${locked ? ' disabled' : ''}><span>${flow(text)}</span></label>`).join('');
 
     leaf.innerHTML = `
       ${stepBar(p)}
       <p class="where">Крок ${p.index + 1} з ${p.total}${step.stage ? `, етап «${esc(step.stage)}»` : ''}</p>
       <h2 id="title" tabindex="-1">${esc(step.title)}</h2>
-      ${step.text.map((t) => `<p>${esc(t)}</p>`).join('')}
+      ${step.text.map((t) => `<p>${flow(t)}</p>`).join('')}
       ${step.timer ? '<p><button type="button" class="alt time" data-timer></button></p>' : ''}
-      ${step.warn ? `<p class="warn">${icon('warn')}<span>${esc(step.warn)}</span></p>` : ''}
+      ${step.warn ? `<p class="warn">${icon('warn')}<span>${flow(step.warn)}</span></p>` : ''}
       ${step.rating ? rating(w) : `<div class="checks">
         ${step.teacher?.first ? teacherCheck(step, state) : ''}${checks}${step.teacher && !step.teacher.first ? teacherCheck(step, state) : ''}</div>`}
-      ${step.pause ? `<p class="pause"><b>Пауза.</b> ${esc(step.pause)}</p>` : ''}
+      ${step.pause ? `<p class="pause"><b>Пауза.</b> ${flow(step.pause)}</p>` : ''}
       <div class="nav">
         ${previous ? `<button type="button" class="alt" data-go="${esc(previous.id)}">Назад</button>` : ''}
-        ${next ? `<button type="button" class="go" id="next" data-go="${esc(next.id)}"></button>` : '<a class="go" href="#/">На головну</a>'}
+        ${next ? `<button type="button" class="go" id="next" data-go="${esc(next.id)}"></button>` : `<a class="go" href="${home}">До виробів</a>`}
       </div>
       <details${stepsTab.open ? ' open' : ''}><summary>Усі кроки</summary><div class="jump">
         ${p.steps.map((s, i) => `${s.stage && s.stage !== p.steps[i - 1]?.stage ? `<p>${esc(s.stage)}</p>` : ''}<button type="button" class="${p.states[i].ready ? 'done' : ''}" data-go="${esc(s.id)}"${i === p.index ? ' aria-current="step"' : ''}>${esc(s.title)}</button>`).join('')}
@@ -190,7 +191,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       ${classes.length ? `<div class="chips">${classes.map((c) => `<button type="button" data-class="${c.id}" aria-pressed="${c.id === chosenClass}">${esc(c.name)}</button>`).join('')}</div>
         <label class="switch"><input type="checkbox" id="does" data-does${opened() ? ' checked' : ''}><span>${esc(group().name)} робить цей виріб<small>Учні побачать його першим на головній</small></span></label>`
         : '<p>Класів ще немає, тому розміри поки що лише для прикладу. <a href="#/klasy">Створити клас</a></p>'}
-      ${item.sizes.length ? `<h3>Розміри дощечок</h3><p>Розміри зовнішні. Змініть числа, і в усього класу перерахуються малюнки, креслення й кроки.</p>
+      ${item.sizes.length ? `<h3>Розміри</h3><p>${item.sizesNote} Змініть числа, і в усього класу перерахуються малюнки, креслення й кроки.</p>
         <div class="form">${item.sizes.map(([key, title]) => field(key, title, 'мм')).join('')}</div><p class="err" id="err" role="alert"></p>
         ${item.choices.map((c) => `<fieldset><legend>${c.title}</legend>${c.options.map(([value, title]) => `<label class="pick"><input type="radio" name="${c.key}" id="${c.key}-${value}" value="${value}" data-choice="${c.key}"${s[c.key] === value ? ' checked' : ''}><span>${title}</span></label>`).join('')}</fieldset>`).join('')}` : ''}
       ${item.advice ? `<h2>Заготовки на клас</h2><div class="form">${field('spare', 'Запасних комплектів', '')}</div><div id="blanks"></div>` : ''}
@@ -204,8 +205,8 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     const students = group()?.students || 12, tips = item.advice(sizes(), students, spare);
     box.innerHTML = `<p>${group()?.students ? `У класі ${esc(group().name)} ${plural(students, 'учень', 'учні', 'учнів')}, рахую на всіх.` : 'Учнів у класі ще немає, рахую на 12.'}</p>
       ${partsTable(item.parts(sizes()), students + spare)}
-      <p>${esc(tips.summary)}</p>
-      <h3>Підготуйте до уроку</h3><ul class="lines">${tips.prepare.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+      <p>${flow(tips.summary)}</p>
+      <h3>Підготуйте до уроку</h3><ul class="lines">${tips.prepare.map((t) => `<li>${flow(t)}</li>`).join('')}</ul>`;
   }
 
   /** Записати розміри класу. Перший запис одразу відкриває виріб класові. */

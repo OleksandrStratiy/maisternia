@@ -5,6 +5,8 @@
 //   lid: 'hinge' — кришка на завісах, 'rim' — знімна, з бортиком із планок
 
 import { createScene } from '../iso.js';
+import { sander, handsaw, benchClamp } from './tools.js';
+import { box, line, across, along, name, note, plan } from './plan.js';
 
 const RIM = 4;   // товщина планок бортика
 const LIP = 7;   // на скільки бортик виступає над низом
@@ -53,10 +55,6 @@ function scene(name, cfg) {
     s.add('slat2', [T, T + RIM, T],           [T + RIM, W - T - RIM, z],   1, o);
     s.add('slat3', [L - T - RIM, T + RIM, T], [L - T, W - T - RIM, z],     1, o);
     s.add('slat4', [T, W - T - RIM, T],       [L - T, W - T, z],           0, o);
-  };
-  const sander = (x, y, z, w = 66, d = 44) => {
-    s.add('paper', [x, y, z], [x + w, y + d, z + 2.5], 0, { mat: 'sand' });
-    s.add('cork', [x, y, z + 2.5], [x + w, y + d, z + 26], 0, { mat: 'block' });
   };
   // Стрілка «води по колу» навколо переднього кута
   const swirl = (z, out) => {
@@ -149,7 +147,7 @@ function scene(name, cfg) {
       const mid = h / 2, d = Math.min(44, h * .6), w = Math.min(66, L * .32);
       s.add('long', [0, 0, 0], [L, h, T]);
       s.add('small', [0, h + gap, 0], [short, 2 * h + gap, T]);
-      sander(L * .34, mid - d / 2, T, w, d);
+      sander(s, L * .34, mid - d / 2, T, w, d);
       arrows.push({ path: [[L * .34 + w + 10, mid, T], [L - 14, mid, T]], dark: true }, { path: [[L * .34 - 8, mid, T], [12, mid, T]], dark: true });
       s.label([L, mid, T / 2], [1.8, 3], 'торець|не шліфуй');
       s.pad = [1.2, 2.4, 1.4, 1.4];
@@ -214,7 +212,7 @@ function scene(name, cfg) {
     sandout() {
       const w = Math.min(66, L * .32), d = Math.min(44, W * .4), y = W * .3 + d / 2;
       closed();
-      sander(L * .32, W * .3, H, w, d);
+      sander(s, L * .32, W * .3, H, w, d);
       arrows.push({ path: [[L * .32 + w + 10, y, H], [L - 14, y, H]], dark: true }, { path: [[L * .32 - 8, y, H], [14, y, H]], dark: true });
       s.label([L * .4, W, H - T], [-2.2, 5.4], 'стик має бути рівний');
       s.pad = [1.2, 1.4, 1.6, 1.4];
@@ -255,28 +253,8 @@ function scene(name, cfg) {
       for (const i of items) if (/-[01]$/.test(i.id)) for (const face of [1, 2]) {
         i.decals.push({ face, a: [cut - tapeWidth, -1e3, -1e3], b: [cut + tapeWidth, 1e3, 1e3], fill: '#fff4d2' });
       }
-      s.add('bench', [-44, -40, -28], [cut - 9, L + 30, 0], 1, { mat: 'bench' });
-      s.add('pad', [3, mid - 18, W], [foot, mid + 18, W + 7], 1, { mat: 'block' });
-      s.add('screw', [10, mid - 3, W + 7], [16, mid + 3, W + 32], 2, { mat: 'steel' });
-      s.add('arm', [-62, mid - 6, W + 32], [20, mid + 6, W + 44], 0, { mat: 'dark' });
-      s.add('spine', [-62, mid - 6, -40], [-50, mid + 6, W + 32], 2, { mat: 'dark' });
-
-      const z = W - T * .8, y0 = -46, y1 = L + 56;
-      s.add('saw', [cut - .6, y0, z], [cut + .6, L + 116, W + 64], 0, {
-        framed: true,
-        draw: ({ at, polygon, print }) => {
-          const p = (y, q) => at([cut, y, q]);
-          const blade = [p(y1, z + 48), p(y0, z + 20)];
-          for (let y = y0; y < y1; y += 7) blade.push(p(y, z), p(y + 3.5, z + 4));
-          blade.push(p(y1, z));
-          const handle = [[50, 0], [48, 54], [62, 62], [92, 62], [110, 52], [114, 20], [106, -4], [88, -10], [68, -4]].map(([y, q]) => p(L + y, z + q));
-          const hole = [[68, 42], [92, 44], [97, 18], [88, 8], [72, 12]].map(([y, q]) => p(L + y, z + q));
-          const grip = polygon(handle) + polygon(hole), color = print ? '#8a93a5' : '#22304f';
-          return `<path d="${polygon(blade)}" fill="${print ? '#e8ecf2' : '#dfe6ee'}" stroke="#56647b" stroke-width="1.2" stroke-linejoin="round"/>`
-            + `<path d="${grip}" fill="${color}" fill-rule="evenodd" stroke="#0e182d" stroke-width="5" stroke-linejoin="round"/>`
-            + `<path d="${grip}" fill="${color}" fill-rule="evenodd"/>`;
-        },
-      });
+      benchClamp(s, { edge: cut - 9, long: L, mid, top: W, foot });
+      handsaw(s, { x: cut, to: L, z: W - T * .8, top: W + 64 });
       lines.push({ path: [[cut, L, W], [cut, L, 0]], kind: 'cut', width: 3 });
       arrows.push({ path: [[cut, -10, W + 76], [cut, L * .62, W + 76]], both: true });
       s.label([H, L * .42, W * .45], [1.8, 2.8], 'кришка звисає|за край верстака');
@@ -511,29 +489,12 @@ function kit({ T, lid }) {
 
 /** Креслення: вигляди спереду, збоку, зверху. */
 function drawing(cfg, width) {
-  const { L, W, H, T, K } = cfg, size = 15;
+  const { L, W, H, T, K } = cfg;
   const left = 46, middle = 74, right = 8, top = 26, between = 58;
   const k = Math.min((width - left - middle - right) / (L + W), 2.2);
   const x0 = (width - (left + middle + right + (L + W) * k)) / 2 + left, x1 = x0 + L * k + middle;
   const y0 = top, y1 = y0 + H * k + between, height = y1 + W * k + 36;
   const t = T * k, l = L * k, w = W * k, h = H * k, c = K * k;
-
-  const box = (x, y, a, b) => `<rect x="${x}" y="${y}" width="${a}" height="${b}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
-  const line = (xa, ya, xb, yb, kind = 'edge') => {
-    const [color, thick] = { edge: ['ink', 2], hidden: ['ink', 1], dim: ['mute', 1], cut: ['cut', 2.6] }[kind];
-    return `<path d="M${xa} ${ya}L${xb} ${yb}" stroke="var(--${color})" stroke-width="${thick}"${kind === 'hidden' ? ' stroke-dasharray="6 4"' : ''}/>`;
-  };
-  const number = (x, y, value, extra = '', color = 'ink') =>
-    `<text x="${x}" y="${y}" fill="var(--${color})" font-size="${size}" font-weight="700" text-anchor="middle" ${extra}>${value}</text>`;
-  const tip = (x, y, deg) => `<path d="M0 0L-8 3L-8 -3Z" fill="var(--mute)" transform="translate(${x} ${y}) rotate(${deg})"/>`;
-  const across = (a, b, y, from, value) => line(a, from, a, y + 5, 'dim') + line(b, from, b, y + 5, 'dim') + line(a, y, b, y, 'dim')
-    + tip(a, y, 180) + tip(b, y, 0) + number((a + b) / 2, y - 5, value);
-  const along = (a, b, x, from, value, color) => {
-    const over = x > from ? 5 : -5;
-    return line(from, a, x + over, a, 'dim') + line(from, b, x + over, b, 'dim') + line(x, a, x, b, 'dim') + tip(x, a, -90) + tip(x, b, 90)
-      + number(0, 0, value, `transform="translate(${x - 5} ${(a + b) / 2}) rotate(-90)"`, color);
-  };
-  const name = (x, y, value) => `<text x="${x}" y="${y}" fill="var(--mute)" font-size="${size}">${value}</text>`;
 
   const front = name(x0, y0 - 9, 'Спереду') + box(x0, y0, l, h) + line(x0, y0 + t, x0 + l, y0 + t) + line(x0, y0 + h - t, x0 + l, y0 + h - t)
     + line(x0 + t, y0 + t, x0 + t, y0 + h - t, 'hidden') + line(x0 + l - t, y0 + t, x0 + l - t, y0 + h - t, 'hidden')
@@ -541,16 +502,14 @@ function drawing(cfg, width) {
   const side = name(x1, y0 - 9, 'Збоку') + box(x1, y0, w, h) + line(x1, y0 + t, x1 + w, y0 + t) + line(x1, y0 + h - t, x1 + w, y0 + h - t)
     + line(x1 + t, y0 + t, x1 + t, y0 + h - t) + line(x1 + w - t, y0 + t, x1 + w - t, y0 + h - t)
     + line(x1 - 7, y0 + c, x1 + w + 7, y0 + c, 'cut');
-  const plan = name(x0, y1 - 9, 'Зверху') + box(x0, y1, l, w) + line(x0, y1 + t, x0 + l, y1 + t, 'hidden') + line(x0, y1 + w - t, x0 + l, y1 + w - t, 'hidden')
+  const above = name(x0, y1 - 9, 'Зверху') + box(x0, y1, l, w) + line(x0, y1 + t, x0 + l, y1 + t, 'hidden') + line(x0, y1 + w - t, x0 + l, y1 + w - t, 'hidden')
     + line(x0 + t, y1 + t, x0 + t, y1 + w - t, 'hidden') + line(x0 + l - t, y1 + t, x0 + l - t, y1 + w - t, 'hidden');
   const sizes = along(y0, y0 + h, x0 - 22, x0 - 3, H) + along(y0, y0 + c, x0 + l + 34, x0 + l + 4, K, 'cut')
     + across(x1, x1 + w, y0 + h + 28, y0 + h + 3, W) + across(x0, x0 + l, y1 + w + 28, y1 + w + 3, L);
-  const note = x1 + 30 < width
-    ? `<text fill="var(--ink)" font-size="${size}"><tspan x="${x1}" y="${y1 + 18}">дощечки</tspan><tspan x="${x1}" y="${y1 + 37}">${T} мм</tspan></text>` : '';
+  const thick = x1 + 30 < width ? note(x1, y1 + 18, ['дощечки', `${T} мм`]) : '';
 
-  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="FiraC,'Arial Narrow',sans-serif" role="img"`
-    + ` aria-label="Креслення: вигляд спереду ${L} на ${H}, збоку ${W} на ${H}, зверху ${L} на ${W} мм. Лінія розрізу за ${K} мм від верху">`
-    + front + side + plan + sizes + note + '</svg>';
+  return plan(width, height, `Креслення: вигляд спереду ${L} на ${H}, збоку ${W} на ${H}, зверху ${L} на ${W} мм. Лінія розрізу за ${K} мм від верху`,
+    front + side + above + sizes + thick);
 }
 
 // ------------------------------------------------------------------ учителю ---
@@ -596,6 +555,7 @@ export default {
 
   defaults: { L: 200, W: 120, H: 100, T: 10, K: 30, lid: 'hinge' },
   summary: ({ L, W, H, T, K }) => `${L} × ${W} × ${H} мм, дощечки ${T} мм, кришка ${K} мм`,
+  sizesNote: 'Розміри зовнішні.',
   sizes: [['L', 'Довжина'], ['W', 'Ширина'], ['H', 'Висота'], ['T', 'Товщина дощечок'], ['K', 'Висота кришки']],
   choices: [{ key: 'lid', title: 'Кришка', options: [['hinge', 'на завісах'], ['rim', `знімна, з бортиком із планок ${RIM} мм`]] }],
 

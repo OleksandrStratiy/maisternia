@@ -7,6 +7,7 @@ import { emptyBody } from '../products/custom.js';
 import { $, $$, esc, icon, toast, ask, busy } from '../ui.js';
 
 const PHOTO_SIDE = 1400;     // більший бік фото після стиснення, пікселів
+const PHOTO_LIMIT = 1.4e6;   // база не бере фото, важчі за 1,5 МБ
 const lines = (text) => text.split('\n').map((s) => s.trim()).filter(Boolean);
 const newStep = () => ({ id: `s${Math.random().toString(36).slice(2, 8)}`, title: '', text: '', photo: '', checks: [], teacher: false, warn: '' });
 const photosOf = (body) => [body.cover, body.drawing, ...body.steps.map((s) => s.photo)].filter(Boolean);
@@ -19,26 +20,38 @@ async function shrink(file) {
   canvas.width = Math.round(bitmap.width * k);
   canvas.height = Math.round(bitmap.height * k);
   canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const pack = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, .82));
-  const blob = await pack('image/webp');
-  return blob?.type === 'image/webp' ? blob : pack('image/jpeg');     // Safari не вміє записувати webp
+  const pack = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  let blob;
+  for (const quality of [.82, .6, .4]) {
+    blob = await pack('image/webp', quality);
+    if (blob?.type !== 'image/webp') blob = await pack('image/jpeg', quality);     // Safari не вміє записувати webp
+    if (blob.size < PHOTO_LIMIT) break;
+  }
+  return blob;
 }
 
 export function editor(root, { go, bar }, id) {
   const item = id && product(id);
-  if (id && !item?.own) { root.innerHTML = '<p class="wait">Шукаю цей виріб…</p>'; return undefined; }
+  if (id && !item) { root.innerHTML = '<p class="wait">Шукаю цей виріб…</p>'; return undefined; }
+  if (id && !item.mine) { go(`#/vyrib/${id}`); return undefined; }          // чужий виріб можна лише дивитися
   bar({ back: { href: '#/vyroby', title: id ? 'Редагування' : 'Новий виріб' } });
 
-  const DRAFT = `maisternia:draft:${id || 'new'}`;
-  const saved = id ? { title: item.row.title, grade: item.row.grade, body: { ...emptyBody(), ...item.row.body } }
-    : { title: '', grade: '', body: { ...emptyBody(), steps: [newStep()] } };
+  const DRAFT = `maisternia:draft:${cloud.user.id}:${id || 'new'}`;
+  // uploaded — фото, завантажені, поки виріб редагували: зайві приберемо, щоб не займали сховище
+  const saved = id ? { title: item.row.title, grade: item.row.grade, shared: item.row.shared, body: { ...emptyBody(), ...item.row.body }, uploaded: [] }
+    : { title: '', grade: '', shared: false, body: { ...emptyBody(), steps: [newStep()] }, uploaded: [] };
   let draft = structuredClone(saved), restored = false;      // saved лишається таким, як у базі
   try {
     const kept = JSON.parse(localStorage.getItem(DRAFT));
-    if (kept?.body) { draft = kept; restored = true; }
+    if (kept?.body) { draft = { ...draft, ...kept }; restored = true; }
   } catch { /* чернетки немає */ }
   const keep = () => { try { localStorage.setItem(DRAFT, JSON.stringify(draft)); } catch { /* пам’ять зайнята */ } };
   const drop = () => { try { localStorage.removeItem(DRAFT); } catch { /* нічого */ } };
+  /** Прибрати зі сховища фото, яких немає в keepBody. */
+  const sweep = async (keepBody) => {
+    const kept = photosOf(keepBody), extra = [...new Set([...photosOf(saved.body), ...draft.uploaded])].filter((path) => !kept.includes(path));
+    if (extra.length) await cloud.deletePhotos(extra).catch(() => {});
+  };
 
   const photoBox = (where, path, title) => `<div class="shot">
       <label>${path ? `<img src="${esc(cloud.photoUrl(path))}" alt="${esc(title)}">` : `${icon('camera')}<span>${esc(title)}</span>`}<input type="file" accept="image/*" data-photo="${where}"></label>
@@ -85,6 +98,7 @@ export function editor(root, { go, bar }, id) {
       <p>Чотири критерії по 3 бали, разом 12. Напишіть, що означає найвищий бал.</p>
       <div class="criteria">${body.criteria.map(([name, best], i) => `<div class="pair"><label class="wide-label" for="n${i}">Критерій ${i + 1}<input id="n${i}" data-crit="${i}-0" maxlength="40" value="${esc(name)}"></label>
         <label class="wide-label" for="b${i}">На 3 бали<input id="b${i}" data-crit="${i}-1" maxlength="120" value="${esc(best)}"></label></div>`).join('')}</div>
+      ${cloud.admin ? `<label class="switch"><input type="checkbox" id="shared" data-shared${draft.shared ? ' checked' : ''}><span>Показати всім на сайті<small>Виріб побачать усі вчителі, учні й ті, хто без акаунта</small></span></label>` : ''}
       <p class="err" id="err" role="alert"></p>
       <div class="row end"><button type="button" class="go" data-save="1">${item?.published ? 'Зберегти' : 'Показати учням'}</button>
         <button type="button" class="alt" data-save="0">${item?.published ? 'Сховати від учнів' : 'Зберегти чернетку'}</button>
@@ -105,6 +119,7 @@ export function editor(root, { go, bar }, id) {
       if (d.field === 'title' || d.field === 'grade') draft[d.field] = t.value;
       else draft.body[d.field] = ['tools', 'materials', 'parts'].includes(d.field) ? lines(t.value) : t.value;
     } else if (d.of) draft.body.steps[index][d.of] = d.of === 'checks' ? lines(t.value) : d.of === 'teacher' ? t.checked : t.value;
+    else if ('shared' in d) draft.shared = t.checked;
     else if (d.crit) { const [i, k] = d.crit.split('-'); draft.body.criteria[i][k] = t.value; }
     else return;
     keep();
@@ -116,7 +131,11 @@ export function editor(root, { go, bar }, id) {
     const box = e.target.closest('.shot');
     box.classList.add('sending');
     busy(null, async () => {
-      try { setPhoto(photo, await cloud.uploadPhoto(await shrink(file))); } finally { box.classList.remove('sending'); }
+      try {
+        const path = await cloud.uploadPhoto(await shrink(file));
+        draft.uploaded.push(path);
+        setPhoto(photo, path);
+      } finally { box.classList.remove('sending'); }
     });
   };
 
@@ -143,13 +162,13 @@ export function editor(root, { go, bar }, id) {
       paint();
       scrollTo(0, y);
     } else if (d.unphoto) setPhoto(d.unphoto, '');
-    else if ('forget' in d) { drop(); go(id ? `#/redaktor/${id}` : '#/redaktor'); }
+    else if ('forget' in d) { sweep(saved.body); drop(); go(id ? `#/redaktor/${id}` : '#/redaktor'); }
     else if (d.save) save(button, d.save === '1');
     else if ('delete' in d) {
-      if (!await ask('Видалити виріб?', `«${saved.title}» зникне з каталогу в усіх класів. Повернути його не можна.`, 'Видалити')) return;
+      if (!await ask('Видалити виріб?', `«${saved.title}» зникне з каталогу в усіх, хто його бачив. Повернути його не можна.`, 'Видалити')) return;
       busy(button, async () => {
         await cloud.deleteProduct(id);
-        if (photosOf(saved.body).length) await cloud.deletePhotos(photosOf(saved.body)).catch(() => {});
+        await sweep(emptyBody());
         drop();
         await loadProducts();
         go('#/vyroby');
@@ -168,12 +187,12 @@ export function editor(root, { go, bar }, id) {
 
     busy(button, async () => {
       const body = { ...draft.body, steps };
-      const { id: savedId } = await cloud.saveProduct({ id, title, grade: draft.grade.trim(), body, published });
+      const shared = cloud.admin && draft.shared;
+      const { id: savedId } = await cloud.saveProduct({ id, title, grade: draft.grade.trim(), body, published, shared });
+      await sweep(body);
       drop();
-      const unused = photosOf(saved.body).filter((path) => !photosOf(body).includes(path));
-      if (unused.length) await cloud.deletePhotos(unused).catch(() => {});
       await loadProducts();
-      toast(published ? 'Учні вже бачать цей виріб' : 'Чернетку збережено, учні її не бачать');
+      toast(!published ? 'Чернетку збережено, учні її не бачать' : shared ? 'Виріб бачать усі' : 'Ваші учні вже бачать цей виріб');
       go(`#/vyrib/${savedId}`);
     });
   }

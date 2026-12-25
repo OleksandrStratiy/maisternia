@@ -2,28 +2,31 @@
 
 import { cloud } from './cloud.js';
 import * as store from './store.js';
-import { loadProducts, products } from './products/index.js';
+import { loadProducts, forgetProducts, products } from './products/index.js';
 import { $, esc, icon, toast, openDialog, busy, explain } from './ui.js';
+import { start } from './views/start.js';
+import { enter, role, signIn } from './views/enter.js';
 import { home } from './views/home.js';
 import { join, pendingCode } from './views/join.js';
 import { productPage } from './views/product.js';
 import { classList } from './views/classes.js';
 import { classPage } from './views/klas.js';
 import { editor } from './views/editor.js';
-import { teachers } from './views/teachers.js';
-import { setup, comingBack } from './views/setup.js';
+
+/** Головна в кожного своя: гостеві початкова сторінка, учневі його виріб, учителеві класи. */
+const front = () => (!cloud.user ? start : cloud.newcomer ? role : cloud.teacher ? classList : home);
 
 // Адреса після «#/» → сторінка. teacher: true — лише для вчителя.
 const ROUTES = [
-  { path: /^$/, page: (...args) => (cloud.teacher ? classList(...args) : home(...args)) },
+  { path: /^$/, page: (...args) => front()(...args) },
+  { path: /^vhid$/, page: enter },
+  { path: /^rol$/, page: role },
   { path: /^vyroby$/, page: home },
   { path: /^vyrib\/([\w-]+)(?:\/(kroky|klas))?(?:\/([\w-]+))?$/, page: productPage },
   { path: /^k\/(\d{6})$/, page: join },
   { path: /^klasy$/, page: classList, teacher: true },
   { path: /^klas\/([\w-]+)(?:\/(uchni|vyroby))?$/, page: classPage, teacher: true },
   { path: /^redaktor(?:\/([\w-]+))?$/, page: editor, teacher: true },
-  { path: /^vchyteli$/, page: teachers, teacher: true },
-  { path: /^baza$/, page: setup },
 ];
 
 const LOGO = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3l12 7-12 7L4 10z" fill="#fde3b4"/><path d="M4 10l12 7v12L4 22z" fill="#e3b776"/><path d="M28 10l-12 7v12l12-7z" fill="#c48f4c"/><path d="M4 14.2l12 7 12-7" fill="none" stroke="#e2322a" stroke-width="2.2"/></svg>';
@@ -39,11 +42,9 @@ function bar({ back } = {}) {
   $('#bar').innerHTML = `
     <a class="logo" href="#/">${LOGO}<b>Майстерня</b></a>
     ${back ? `<a class="back" href="${back.href}">${icon('back')}<span>${esc(back.title)}</span></a>` : ''}
-    <nav>${cloud.teacher ? link('klasy', 'Класи', /^(klas|$)/.test(path)) + link('vyroby', 'Вироби', /^(vyr|redaktor)/.test(path)) : ''}</nav>
-    ${cloud.user
-      ? `<button type="button" class="who" data-who aria-label="Мій профіль">${esc(letter)}</button>`
-      : cloud.connected ? '<button type="button" class="enter" data-enter>Увійти</button>'
-        : '<a class="enter" href="#/baza">Підключити базу</a>'}`;
+    <nav>${cloud.teacher ? link('klasy', 'Класи', /^(klas|$)/.test(path)) : ''}${cloud.teacher || !cloud.user ? link('vyroby', 'Вироби', /^(vyr|redaktor)/.test(path)) : ''}</nav>
+    ${cloud.user ? `<button type="button" class="who" data-who aria-label="Мій профіль">${esc(letter)}</button>`
+      : /^(vhid|k\/)/.test(path) ? '' : '<a class="enter" href="#/vhid">Увійти</a>'}`;
   document.body.classList.toggle('with-back', Boolean(back));
 }
 
@@ -75,25 +76,32 @@ window.addEventListener('hashchange', () => {
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (!button) return;
-  if ('enter' in button.dataset) busy(button, () => cloud.signIn());
+  if ('enter' in button.dataset) busy(button, () => signIn(button.dataset.enter));
   if ('who' in button.dataset) profile();
 });
 
 function profile() {
   const { user, me } = cloud;
-  const who = cloud.teacher ? 'Учитель' : me?.class ? `Клас ${me.class.name}` : 'Поки без класу';
+  const who = cloud.teacher ? `Учитель${cloud.admin ? ', адміністратор' : ''}` : me?.class ? `Учень, клас ${me.class.name}` : cloud.newcomer ? 'Роль ще не вибрано' : 'Учень, поки без класу';
   const dialog = openDialog(`
     <h2>${esc(me?.name || user.name || 'Мій профіль')}</h2>
     <p>${esc(who)}<br><span class="mute">${esc(user.email)}</span></p>
     <div class="stack">
-      ${cloud.teacher ? '<a class="alt" href="#/vchyteli" data-close>Учителі майстерні</a>' : ''}
+      ${me ? `<a class="alt" href="#/rol" data-close>${cloud.newcomer ? 'Вибрати роль' : 'Змінити роль або ім’я'}</a>` : ''}
       ${me?.class ? '<button type="button" class="alt" data-leave>Вийти з класу</button>' : ''}
       <button type="button" class="alt" data-out>Вийти з профілю</button>
     </div>`);
   dialog.addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (button && 'out' in button.dataset) {
-      busy(button, async () => { await cloud.signOut(); dialog.close(); store.useOwner('guest'); go('#/'); });
+      busy(button, async () => {
+        await cloud.signOut();
+        dialog.close();
+        store.useOwner('guest');
+        forgetProducts();
+        go('#/');
+        loadProducts().then(render, () => {});
+      });
     }
     if (button && 'leave' in button.dataset) {
       busy(button, async () => { await cloud.leave(); await cloud.refresh(); dialog.close(); render(); toast('Ти більше не в класі'); });
@@ -104,7 +112,7 @@ function profile() {
 /** Робота без входу, що лишилася на пристрої: чия вона? Питаємо один раз, на головній. */
 let offered = false;
 function offerGuestWork() {
-  if (offered || !cloud.me || cloud.teacher) return;
+  if (offered || cloud.me?.role !== 'student') return;
   const items = store.guestWork();
   if (!items.length) return;
   offered = true;
@@ -134,25 +142,22 @@ async function boot() {
   if (location.hash === '' || location.hash === '#') history.replaceState(null, '', '#/');
   store.useOwner(cloud.user?.id || 'guest');
 
-  const known = products().length + JSON.stringify(products().map((p) => p.row));
-  const [list] = await Promise.allSettled([cloud.setup ? null : loadProducts(), store.pull()]);
-  if (list.status === 'rejected') {
-    if (list.reason.missing) cloud.setup = changed = true;               // база є, а таблиць ще немає
-    else if (!list.reason.offline) console.error(list.reason);
+  const list = () => JSON.stringify(products().map((p) => p.row)), known = list();
+  const [loaded] = await Promise.allSettled([cloud.setup ? null : loadProducts(), store.pull()]);
+  if (loaded.status === 'rejected') {
+    if (loaded.reason.missing) cloud.setup = changed = true;             // база є, а таблиць ще немає
+    else if (!loaded.reason.offline) console.error(loaded.reason);
   }
-  changed ||= known !== products().length + JSON.stringify(products().map((p) => p.row));
 
-  if (comingBack()) { go(cloud.teacher ? '#/klasy' : '#/baza'); if (cloud.teacher) toast('Усе підключено'); return; }
-  if (cloud.user && cloud.setup) { go('#/baza'); return; }
   const code = pendingCode();
-  if (cloud.user && code && !cloud.teacher) { go(`#/k/${code}`); return; }
-  if (changed) render();
+  if (cloud.user && code) { go(`#/k/${code}`); return; }
+  if (changed || known !== list()) render();
 }
 
 /** Звірити з базою клас, розміри й перевірки. Перемальовуємо, лише коли щось змінилося. */
 let synced = Date.now();
 async function sync() {
-  if (document.hidden || !cloud.user || cloud.teacher || Date.now() - synced < 20000) return;
+  if (document.hidden || cloud.me?.role !== 'student' || Date.now() - synced < 20000) return;
   synced = Date.now();
   try {
     const changed = await cloud.refresh();

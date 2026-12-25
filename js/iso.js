@@ -5,10 +5,13 @@
 //   items   бруски { id, a, b, grain, mat }: a і b — протилежні кути, grain — вісь волокон (0 x, 1 y, 2 z)
 //           lid     — обертається разом із кришкою (scene.hinge)
 //           fly     — висить у повітрі, тіні не дає
-//           decals  — накладки на грань (клей, стрічка)
+//           decals  — накладки на грань (клей, стрічка); з rel: true координати від кута a, а не від столу
+//           holes   — отвори { face, at: [u, v], r, depth, wall, floor, dot }, at міряємо від кута a
+//           plates  — тонкі деталі, приклеєні до грані { face, shape: [[u, v], …], thick, fill, side }
+//           bevel   — ширина знятої фаски
 //           notes   — напис олівцем на грані
 //           screws  — головки шурупів
-//           draw    — замість бруска довільний малюнок
+//           draw    — замість бруска довільний малюнок, помічники для нього в js/draw.js
 //   labels  підписи з виноскою { at, by: [dx, dy] або 'top', text }, «|» переносить рядок
 //   dims    розмірні лінії { from, to, out, text }
 //   arrows  стрілки { path, dark, both }
@@ -22,12 +25,13 @@ const COLOR = {
   wood:  [250, 221, 170], lac:   [243, 190, 116], slat: [255, 240, 212],
   block: [190, 136, 82],  sand:  [150, 86, 68],   steel: [226, 232, 240],
   dark:  [46, 60, 92],    bench: [148, 110, 84],  hair:  [96, 66, 44],
+  ply:   [246, 224, 184],
 };
 const EDGE = {
   wood: '#7a4c1c', lac: '#744312', slat: '#7a4c1c', block: '#54350f', sand: '#4a2317',
-  steel: '#56647b', dark: '#0e182d', bench: '#4f321d', hair: '#2e1d10',
+  steel: '#56647b', dark: '#0e182d', bench: '#4f321d', hair: '#2e1d10', ply: '#7a5a2c',
 };
-const WOODEN = new Set(['wood', 'lac', 'slat', 'bench']);
+const WOODEN = new Set(['wood', 'lac', 'slat', 'bench', 'ply']);
 const FONT = `FiraC,'Arial Narrow',sans-serif`;
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -84,8 +88,8 @@ function sortByDepth(items, view) {
   return out;
 }
 
-/** Опукла оболонка точок: контур тіні. */
-function hull(points) {
+/** Опукла оболонка точок: контур тіні, видиме дно отвору. */
+export function hull(points) {
   const sorted = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const half = (list) => {
@@ -118,10 +122,11 @@ export function fit(scene, w, h, size) {
 
 /**
  * Малює сцену й повертає вміст <svg>.
- * view — результат fit(); options: { size — кегль, w, h, notes — видимість написів 0…1, print }
+ * view — результат fit(); options: { size — кегль, w, h, notes — видимість написів 0…1,
+ *   drawn — видимість шнура, інструментів та іншого, що малює draw; якщо не вказати, як у написів, print }
  */
 export function paint(scene, view, options) {
-  const { size, print = false, notes: shown = 1 } = options;
+  const { size, print = false, notes: shown = 1, drawn = shown } = options;
   const k = view.k, out = [], ink = print ? '#000' : '#fff', red = print ? '#d3281f' : '#e2322a';
 
   const at = (p, hinge) => {
@@ -182,6 +187,11 @@ export function paint(scene, view, options) {
 
     const outline = [on(item.a[j], item.a[l]), on(item.b[j], item.a[l]), on(item.b[j], item.b[l]), on(item.a[j], item.b[l])];
     let svg = `<path d="${polygon(outline)}" fill="rgb(${rgb})" stroke="${EDGE[item.mat]}" stroke-width="${print ? .7 : 1.1}" stroke-linejoin="round"/>`;
+    if (item.bevel) {
+      const f = item.bevel, rim = [on(item.a[j] + f, item.a[l] + f), on(item.b[j] - f, item.a[l] + f), on(item.b[j] - f, item.b[l] - f), on(item.a[j] + f, item.b[l] - f)];
+      const bright = rgb.map((c, i) => Math.round(c + (255 - c) * [.5, .42, .3][i]));
+      svg = svg.replace(`rgb(${rgb})`, `rgb(${bright})`) + `<path d="${polygon(rim)}" fill="rgb(${rgb})"/>`;
+    }
 
     // Волокна: довгі лінії на пласті, річні кільця на торці
     if (woody) {
@@ -213,13 +223,16 @@ export function paint(scene, view, options) {
 
     for (const decal of item.decals) {
       if (decal.face !== axis) continue;
-      const u0 = Math.max(decal.a[j], item.a[j]), u1 = Math.min(decal.b[j], item.b[j]);
-      const v0 = Math.max(decal.a[l], item.a[l]), v1 = Math.min(decal.b[l], item.b[l]);
+      const ou = decal.rel ? item.a[j] : 0, ov = decal.rel ? item.a[l] : 0;
+      const u0 = Math.max(decal.a[j] + ou, item.a[j]), u1 = Math.min(decal.b[j] + ou, item.b[j]);
+      const v0 = Math.max(decal.a[l] + ov, item.a[l]), v1 = Math.min(decal.b[l] + ov, item.b[l]);
       if (u1 > u0 && v1 > v0) {
         svg += `<path d="${polygon([on(u0, v0), on(u1, v0), on(u1, v1), on(u0, v1)])}" fill="${decal.fill}"`
           + `${decal.stroke ? ` stroke="${decal.stroke}" stroke-width=".9" stroke-linejoin="round"` : ''}/>`;
       }
     }
+    for (const hole of item.holes) if (hole.face === axis) svg += drill(hole, axis, on, item.a[j], item.a[l]);
+    for (const plate of item.plates) if (plate.face === axis) svg += glued(plate, item, axis);
     for (const [screwAxis, ...p] of item.screws) {
       if (screwAxis !== axis) continue;
       const c = at(p);
@@ -237,8 +250,38 @@ export function paint(scene, view, options) {
     return svg;
   }
 
+  /** Круглий отвір. Дно видно лише там, куди дістає погляд: решту закриває край. */
+  function drill({ at: [u, v], r, depth = r * .6, wall = '#a86f34', floor = '#4a2b0e', dot = 0 }, axis, on, u0, v0) {
+    const n = 40, rim = Array.from({ length: n }, (_, i) => [u + r * Math.cos(i / n * 2 * Math.PI), v + r * Math.sin(i / n * 2 * Math.PI)]);
+    // Точка на дні й точка на грані, що збігаються на екрані: зсув уздовж грані дорівнює глибині
+    const [du, dv] = [depth, depth], inside = (p, a, b) => Math.hypot(p[0] - a, p[1] - b) <= r;
+    const seen = hull([...rim.filter((p) => inside(p, u + du, v + dv)), ...rim.map((p) => [p[0] + du, p[1] + dv]).filter((p) => inside(p, u, v))]);
+    const draw = (points) => polygon(points.map((p) => on(u0 + p[0], v0 + p[1])));
+    const line = print ? '#000' : '#5a3510';
+    let svg = `<path d="${draw(rim)}" fill="${print ? '#bbb' : wall}"/>`;
+    if (seen.length > 2) svg += `<path d="${draw(seen)}" fill="${print && floor[0] === '#' && !dot ? '#444' : floor}"/>`;
+    if (dot) {
+      const c = [u + du, v + dv], eye = Array.from({ length: 16 }, (_, i) => [c[0] + dot * Math.cos(i / 8 * Math.PI), c[1] + dot * Math.sin(i / 8 * Math.PI)]);
+      svg += `<path d="${draw(eye)}" fill="#10182b"/>`;
+    }
+    return `${svg}<path d="${draw(rim)}" fill="none" stroke="${line}" stroke-width="${print ? .8 : 1.1}"/>`;
+  }
+
+  /** Тонка деталь на грані: видно передній бік і ті ребра, що дивляться на нас. */
+  function glued({ shape, thick, fill, side }, item, axis) {
+    const j = (axis + 1) % 3, l = (axis + 2) % 3;
+    const point = ([u, v], out) => { const p = []; p[axis] = item.b[axis] + out; p[j] = item.a[j] + u; p[l] = item.a[l] + v; return at(p); };
+    const line = print ? '#000' : '#3d1409', edge = `stroke="${line}" stroke-width="${print ? .7 : 1}" stroke-linejoin="round"`;
+    const turnOf = shape.reduce((sum, p, i) => { const q = shape[(i + 1) % shape.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? 1 : -1;
+    const sides = shape.map((p, i) => {
+      const q = shape[(i + 1) % shape.length], facing = turnOf * ((q[1] - p[1]) - (q[0] - p[0]));      // назовні в бік +j або +l
+      return facing > 0 ? `<path d="${polygon([point(p, 0), point(q, 0), point(q, thick), point(p, thick)])}" fill="${print ? '#999' : side}" ${edge}/>` : '';
+    }).join('');
+    return `${sides}<path d="${polygon(shape.map((p) => point(p, thick)))}" fill="${print ? '#ccc' : fill}" ${edge}/>`;
+  }
+
   function block(item, hinge) {
-    if (item.draw) return shown ? `<g opacity="${shown}">${item.draw({ at, stroke, polygon, print })}</g>` : '';
+    if (item.draw) return drawn ? `<g opacity="${drawn}">${item.draw({ at, stroke, polygon, print, k })}</g>` : '';
     const c = hinge ? Math.cos(hinge.angle) : 1, s = hinge ? Math.sin(hinge.angle) : 0;
     const svg = face(item, 0, true, hinge) + face(item, 1, c + s > 0, hinge) + face(item, 2, c - s > 0, hinge);
     return item.fade < 1 ? `<g opacity="${item.fade.toFixed(2)}">${svg}</g>` : svg;
@@ -278,13 +321,19 @@ export function paint(scene, view, options) {
       + ` text-anchor="middle" fill="${ink}" paint-order="stroke" stroke="var(--halo)" stroke-width="${print ? 3 : 5}" stroke-linejoin="round"`
       + ` font-family="${FONT}" font-weight="700" font-size="${size}">${dim.text}</text>`;
   }
+  const taken = [];
   for (const label of scene.labels) {
     const rows = label.text.split('|'), a = at(label.at), wide = textWidth(rows, size), step = size * 1.14, high = step * rows.length;
     const above = label.by === 'top';
     const ex = above ? clamp(a[0], wide / 2 + 10, options.w - wide / 2 - 10) : a[0] + label.by[0] * size;
-    const ey = above ? high + 6 : a[1] + label.by[1] * size;
     const x = above ? ex - wide / 2 : clamp(label.by[0] < 0 ? ex - wide - 3 : ex + 3, 8, options.w - wide - 8);
-    const y = above ? 4 : clamp(ey - high / 2, 3, options.h - high - 4);
+    const wish = above ? 4 : clamp(a[1] + label.by[1] * size - high / 2, 3, options.h - high - 4);
+    // На малому малюнку написи сходяться: наступний стає над попереднім або під ним, куди ближче.
+    const free = (v) => v >= 3 && v <= options.h - high - 3
+      && taken.every((t) => x > t.x + t.wide + 9 || t.x > x + wide + 9 || v > t.y + t.high + 3 || t.y > v + high + 3);
+    const y = [wish, ...taken.flatMap((t) => [t.y - high - 4, t.y + t.high + 4])].filter(free).sort((p, q) => Math.abs(p - wish) - Math.abs(q - wish))[0] ?? wish;
+    const ey = above ? y + high + 2 : y + high / 2;
+    taken.push({ x, y, wide, high });
     marks += stroke([a, [ex, ey]], ink, print ? 1 : 1.5)
       + `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="${print ? 1.8 : 3.4}" fill="${ink}"/>`
       + `<rect x="${(x - 5).toFixed(1)}" y="${(y - 2).toFixed(1)}" width="${(wide + 10).toFixed(1)}" height="${(high + 4).toFixed(1)}" rx="5" fill="var(--halo)"/>`
@@ -298,14 +347,14 @@ export function paint(scene, view, options) {
 /** Готовий <svg> сталого розміру: для плиток і друку. */
 export function picture(scene, w, h, { size = 14, print = false, notes = 1, alt = scene.alt } = {}) {
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${alt}">`
-    + paint(scene, fit(scene, w, h, size), { size, w, h, print, notes }) + '</svg>';
+    + paint(scene, fit(scene, w, h, size), { size, w, h, print, notes, drawn: 1 }) + '</svg>';
 }
 
 /** Порожня сцена з помічниками add() і label(). */
 export function createScene(pad = [1.4, 1.2, 1.4, 1.2]) {
   const scene = { items: [], labels: [], dims: [], arrows: [], lines: [], pad, ground: 0, hinge: null, alt: '' };
   scene.add = (id, a, b, grain = 0, extra = {}) => {
-    const item = { id, a, b, grain, mat: 'wood', decals: [], notes: [], screws: [], ...extra };
+    const item = { id, a, b, grain, mat: 'wood', decals: [], holes: [], plates: [], notes: [], screws: [], ...extra };
     scene.items.push(item);
     return item;
   };

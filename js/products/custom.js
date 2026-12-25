@@ -1,5 +1,5 @@
 // Виріб, який учитель додав на сайті. З рядка таблиці ws_products робимо
-// такий самий об’єкт, як у шкатулки, тільки замість креслених малюнків фото.
+// такий самий об’єкт, як у робота чи шкатулки, тільки замість креслених малюнків фото.
 
 import { cloud } from '../cloud.js';
 
@@ -44,8 +44,10 @@ export function customProduct(row) {
     material: body.material,
     lead: 'Що вийде',
     about: body.about,
-    own: true,
+    own: true,                                       // доданий на сайті, а не в коді
+    get mine() { return row.author_id === cloud.user?.id; },     // додав той, хто зараз увійшов: лише він і редагує
     published: row.published,
+    shared: row.shared,                              // бачать усі, не лише учні цього вчителя
     row,
     defaults: {},
     sizes: [],

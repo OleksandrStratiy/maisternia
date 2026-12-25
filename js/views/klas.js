@@ -3,10 +3,9 @@
 import { cloud } from '../cloud.js';
 import { product, products } from '../products/index.js';
 import { stepState } from '../store.js';
-import { $, $$, esc, icon, toast, ask, busy, explain, openDialog, plural, ago } from '../ui.js';
+import { $, $$, esc, icon, toast, ask, busy, explain, openDialog, plural, ago, spaced } from '../ui.js';
 import qrcode from '../../lib/qrcode.js';
 
-const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 const site = () => location.origin + location.pathname;
 
 /** QR-код однією лінією SVG. */
@@ -18,6 +17,32 @@ function qr(text) {
   let d = '';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
   return `<svg class="qr" viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="QR-код для входу в клас"><path d="M-2 -2h${n + 4}v${n + 4}h-${n + 4}z" fill="#fff"/><path d="${d}" fill="#14223c"/></svg>`;
+}
+
+// Рядки екрана «Урок». Їх показує і початкова сторінка, як приклад (start.js).
+
+const numbered = (steps, id) => { const i = steps.findIndex((s) => s.id === id); return i < 0 ? '' : `${i + 1}. ${steps[i].title}`; };
+
+/** Учень кличе вчителя: хто, на якому кроці й що перевірити. */
+export const callCard = (r, title, step) => `<li>
+  <div><b>${esc(r.name)}</b><p>${esc(title)}</p><p class="q">${esc(step?.teacher?.text || 'Перевірте крок')}?</p></div>
+  <div class="row"><button type="button" class="go" data-ok="${r.user_id}">${icon('check')}Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div></li>`;
+
+/** Назви етапів над клітинками. */
+function stageHead(steps) {
+  const stages = [];
+  for (const s of steps) { const last = stages.at(-1); if (last && last.name === s.stage) last.n++; else stages.push({ name: s.stage, n: 1 }); }
+  return stages.length > 1 ? `<div class="grid-head" aria-hidden="true"><span></span><span class="cells">${stages.map((s) => `<small style="flex:${s.n}">${esc(s.name)}</small>`).join('')}</span><span></span></div>` : '';
+}
+
+/** Один учень: клітинка на кожен крок і те, що він робить зараз. */
+export function pupilRow(r, n, item, steps) {
+  const states = steps.map((s) => stepState(item, s, r.state, r));
+  return `<button type="button" class="pupil" data-user="${r.user_id}">
+    <span class="name">${esc(r.name)}</span>
+    <span class="cells">${steps.map((s, i) => `<i class="${r.call_step === s.id ? 'ask' : r.step === s.id && !states[i].ready ? 'now' : states[i].ready ? 'done' : ''}${i && steps[i - 1].stage !== s.stage ? ' gap' : ''}"></i>`).join('')}</span>
+    <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : r.total ? esc(numbered(steps, r.step)) : 'Ще не розпочато'}</span>
+    <span class="seen" data-seen="${n}">${ago(r.seen_ago)}</span></button>`;
 }
 
 let lastProduct = {};       // який виріб дивилися в якому класі
@@ -65,7 +90,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
       return undefined;
     }
     let now = list.find((p) => p.item.id === lastProduct[id]) || list[0];
-    let rows = null, loaded = 0, shown = '', opened = null, timer = 0, gone = false;
+    let rows = null, stamp = '', loaded = 0, shown = '', opened = null, timer = 0, gone = false;
     const steps = () => now.item.steps({ ...now.item.defaults, ...now.params });
 
     leaf.innerHTML = `
@@ -77,12 +102,14 @@ export function classPage(root, { go, bar }, id, tab = '') {
       clearTimeout(timer);
       const asked = now;
       try {
-        const next = await cloud.board(id, now.item.id);
+        const next = await cloud.board(id, now.item.id, stamp);       // null: відколи питали, нічого не змінилося
         if (gone || asked !== now) return;
-        const more = rows && next.filter((r) => r.call_step).length > rows.filter((r) => r.call_step).length;
-        rows = next;
-        loaded = Date.now();
-        if (more) navigator.vibrate?.(200);
+        if (next) {
+          const more = rows && next.rows.filter((r) => r.call_step).length > rows.filter((r) => r.call_step).length;
+          ({ rows, stamp } = next);
+          loaded = Date.now();
+          if (more) navigator.vibrate?.(200);
+        }
         paint();
       } catch (error) {
         if (gone) return;
@@ -94,39 +121,28 @@ export function classPage(root, { go, bar }, id, tab = '') {
     const since = (seconds) => (seconds == null ? null : seconds + Math.round((Date.now() - loaded) / 1000));
 
     function paint() {
-      const all = steps(), title = (sid) => { const i = all.findIndex((s) => s.id === sid); return i < 0 ? '' : `${i + 1}. ${all[i].title}`; };
+      const all = steps();
       const key = JSON.stringify([now.item.id, rows.map(({ seen_ago, call_ago, ...r }) => r)]);
       if (key === shown) { $$('[data-seen]', board).forEach((el) => { el.textContent = ago(since(rows[el.dataset.seen].seen_ago)); }); return; }
       shown = key;
 
-      const calls = rows.filter((r) => r.call_step).sort((a, b) => b.call_ago - a.call_ago);
-      const finished = rows.filter((r) => r.finished).length;
-      const stages = [];
-      for (const s of all) { const last = stages.at(-1); if (last && last.name === s.stage) last.n++; else stages.push({ name: s.stage, n: 1 }); }
-
+      const calls = rows.filter((r) => r.call_step).sort((x, y) => y.call_ago - x.call_ago), finished = rows.filter((r) => r.finished).length;
       board.innerHTML = !rows.length
         ? `<div class="empty"><h2>У класі ще нікого</h2><p>Покажіть учням QR-код на дошці. Кожен увійде через Google і одразу з’явиться тут.</p><button type="button" class="go" data-poster>Показати QR-код</button></div>`
         : `
         ${calls.length ? `<h2>${plural(calls.length, 'учень чекає', 'учні чекають', 'учнів чекають')} на вас</h2>
-          <ul class="calls">${calls.map((r) => `<li>
-            <div><b>${esc(r.name)}</b><p>${esc(title(r.call_step))}</p><p class="q">${esc(all.find((s) => s.id === r.call_step)?.teacher?.text || 'Перевірте крок')}?</p></div>
-            <div class="row"><button type="button" class="go" data-ok="${r.user_id}">${icon('check')}Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div></li>`).join('')}</ul>` : ''}
+          <ul class="calls">${calls.map((r) => callCard(r, numbered(all, r.call_step), all.find((s) => s.id === r.call_step))).join('')}</ul>` : ''}
         <h2>${plural(rows.length, 'учень', 'учні', 'учнів')}${finished ? `, ${plural(finished, 'завершив', 'завершили', 'завершили')}` : ''}</h2>
-        <div class="grid" style="--n:${all.length}">
-          ${stages.length > 1 ? `<div class="grid-head" aria-hidden="true"><span></span><span class="cells">${stages.map((s) => `<small style="flex:${s.n}">${esc(s.name)}</small>`).join('')}</span><span></span></div>` : ''}
-          ${rows.map((r, n) => {
-            const states = all.map((s) => stepState(now.item, s, r.state, r));
-            return `<button type="button" class="pupil" data-user="${r.user_id}">
-              <span class="name">${esc(r.name)}</span>
-              <span class="cells">${all.map((s, i) => `<i class="${r.call_step === s.id ? 'ask' : r.step === s.id && !states[i].ready ? 'now' : states[i].ready ? 'done' : ''}${i && all[i - 1].stage !== s.stage ? ' gap' : ''}"></i>`).join('')}</span>
-              <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : r.total ? esc(title(r.step)) : 'Ще не починав'}</span>
-              <span class="seen" data-seen="${n}">${ago(r.seen_ago)}</span></button>`;
-          }).join('')}
-        </div>`;
+        <div class="grid">${stageHead(all)}${rows.map((r, n) => pupilRow({ ...r, seen_ago: since(r.seen_ago) }, n, now.item, all)).join('')}</div>`;
       if (opened && $('dialog')) fillPupil();
     }
 
     // ---------------------------------------------------------- один учень ---
+
+    /** Записати перевірку в базу й перечитати клас. Не записалося — теж перечитуємо, щоб на екрані була правда. */
+    async function check(userId, step, ok, note) {
+      try { await cloud.check(id, userId, now.item.id, step, ok, note); } finally { stamp = ''; load(); }
+    }
 
     function answer(userId, ok, note = '') {
       const r = rows.find((x) => x.user_id === userId), step = r.call_step;
@@ -134,9 +150,8 @@ export function classPage(root, { go, bar }, id, tab = '') {
       r.call_step = null;
       paint();
       busy(null, async () => {
-        await cloud.check(userId, now.item.id, step, ok, note);
-        toast(ok ? `${r.name}: перевірено` : `${r.name}: на доробку`, { label: 'Скасувати', run: () => busy(null, async () => { await cloud.check(userId, now.item.id, step, null); load(); }) });
-        load();
+        await check(userId, step, ok, note);
+        toast(ok ? `${r.name}: перевірено` : `${r.name}: на доробку`, { label: 'Скасувати', run: () => busy(null, () => check(userId, step, null)) });
       });
     }
 
@@ -161,7 +176,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
         const x = rows.find((y) => y.user_id === opened), ok = e.target.checked ? true : null;
         x.checks = { ...x.checks };
         if (ok) x.checks[step] = { ok, at: new Date().toISOString() }; else delete x.checks[step];
-        busy(null, async () => { await cloud.check(opened, now.item.id, step, ok); load(); });
+        busy(null, () => check(opened, step, ok));
       });
       fillPupil();
     }
@@ -174,7 +189,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
       const sum = marks.points.reduce((a, b) => a + (b || 0), 0), full = now.item.criteria.every((_, i) => marks.points[i]);
       box.innerHTML = `
         <h2>${esc(r.name)}</h2>
-        <p>${r.total ? `Крок ${at + 1} з ${all.length}: ${esc(all[at]?.title || '')}. Останні зміни: ${ago(since(r.seen_ago))}${r.seen_ago >= 60 ? ' тому' : ''}.` : 'Ще не починав цей виріб.'}</p>
+        <p>${r.total ? `Крок ${at + 1} з ${all.length}: ${esc(all[at]?.title || '')}. Останні зміни: ${ago(since(r.seen_ago))}${r.seen_ago >= 60 ? ' тому' : ''}.` : 'Цей виріб ще не розпочато.'}</p>
         ${r.call_step ? `<div class="check calling">${icon('hand')}<p><b>Чекає на перевірку</b>${esc(all.find((s) => s.id === r.call_step)?.teacher?.text || '')}</p>
           <button type="button" class="go" data-ok="${r.user_id}">Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div>` : ''}
         <div class="cols"><div>
@@ -206,7 +221,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
       } else if ('grade' in d) {
         const grade = marks.points.reduce((a, b) => a + b, 0), name = rows.find((x) => x.user_id === opened).name;
         busy(button, async () => {
-          await cloud.grade(opened, now.item.id, { points: marks.points, grade, note: marks.note.trim() });
+          await cloud.grade(id, opened, now.item.id, { points: marks.points, grade, note: marks.note.trim() });
           toast(`${name}: ${grade}`);
           sheet.close();
           load();
@@ -223,6 +238,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
         lastProduct[id] = d.product;
         for (const b of button.parentElement.children) b.setAttribute('aria-pressed', b === button);
         rows = null;
+        stamp = '';
         load();
       } else if (d.ok) answer(d.ok, true);
       else if (d.redo) redo(d.redo);
@@ -273,7 +289,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
       } else if ('className' in d) rename('Назва класу', group.name, 40, async (name) => { await cloud.changeClass(id, { name }); go(`#/klas/${id}/uchni`); });
       else if ('archive' in d) busy(button, async () => { await cloud.changeClass(id, { archived: !group.archived }); toast(group.archived ? 'Клас повернуто' : 'Клас в архіві, код більше не діє'); go('#/klasy'); });
       else if ('delete' in d) {
-        if (await ask('Видалити клас?', `Клас ${group.name} і список його учнів зникнуть. Роботи й оцінки учнів у базі лишаться. Якщо клас просто випустився, краще відправити в архів.`, 'Видалити')) busy(button, async () => { await cloud.deleteClass(id); go('#/klasy'); });
+        if (await ask('Видалити клас?', `Клас ${group.name}, список учнів, перевірки й оцінки зникнуть, повернути їх не можна. Якщо клас просто випустився, краще відправити в архів.`, 'Видалити')) busy(button, async () => { await cloud.deleteClass(id); go('#/klasy'); });
       }
     });
     load();
