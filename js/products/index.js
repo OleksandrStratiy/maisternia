@@ -9,6 +9,9 @@ import { customProduct } from './custom.js';
 import likhtaryk from './likhtaryk.js';
 import organizer from './organizer.js';
 import pidhariache from './pidhariache.js';
+import labirynt from './labirynt.js';
+import mashynka from './mashynka.js';
+import hodivnytsia from './hodivnytsia.js';
 import strinhart from './strinhart.js';
 import figurka from './figurka.js';
 import igrashka from './igrashka.js';
@@ -20,7 +23,7 @@ import robot from './robot.js';
 import servetnytsia from './servetnytsia/index.js';
 import shkatulka from './shkatulka.js';
 
-const builtIn = [robot, pidstavka, servetnytsia, shkatulka, lampa, brelok, prykrasy, pidhariache, organizer, igrashka, likhtaryk, figurka, strinhart];
+const builtIn = [robot, pidstavka, servetnytsia, shkatulka, lampa, brelok, prykrasy, pidhariache, organizer, igrashka, likhtaryk, figurka, strinhart, hodivnytsia, mashynka, labirynt];
 const CACHE = 'maisternia:products';
 
 let own = [];
