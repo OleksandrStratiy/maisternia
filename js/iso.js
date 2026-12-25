@@ -3,7 +3,7 @@
 // Сцена складається з брусків. Осі: x — уздовж виробу, y — до глядача, z — вгору, усе в міліметрах.
 //
 //   items   бруски { id, a, b, grain, mat }: a і b — протилежні кути, grain — вісь волокон (0 x, 1 y, 2 z)
-//           lid     — обертається разом із кришкою (scene.hinge)
+//           lid     — обертається разом із кришкою (scene.hinge); так само нахиляють увесь виріб
 //           fly     — висить у повітрі, тіні не дає
 //           decals  — накладки на грань (клей, стрічка); з rel: true координати від кута a, а не від столу
 //           holes   — отвори { face, at: [u, v], r, depth, wall, floor, dot }, at міряємо від кута a
@@ -17,6 +17,7 @@
 //           grain   — напрям волокон, кут у радіанах від осі u
 //           layers  — скільки шарів шпону видно на торці фанери
 //           face, rims — інший матеріал на обрисі та на ребрах: rims: { номер ребра: 'white' }
+//           cuts    — наскрізні вирізи всередині деталі, такі самі обриси, як shape
 //           over    — малюнок на самій деталі, сусідні його закривають: пляма { path, fill } або лінія
 //                     { path, stroke, width, dash }, товщина й штрихи в міліметрах
 //   labels  підписи з виноскою { at, by: [dx, dy] або 'top', text }, «|» переносить рядок
@@ -46,7 +47,7 @@ export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const project = (p) => [(p[0] - p[1]) * COS30, (p[0] + p[1]) / 2 - p[2]];
 
 /** Поворот навколо завіси, вісь уздовж x. */
-function turn(p, hinge) {
+export function turn(p, hinge) {
   if (!hinge || !hinge.angle) return p;
   const c = Math.cos(hinge.angle), s = Math.sin(hinge.angle);
   const y = p[1] - hinge.y, z = p[2] - hinge.z;
@@ -291,10 +292,10 @@ export function paint(scene, view, options) {
   }
 
   /** Круглий отвір. Дно видно лише там, куди дістає погляд: решту закриває край. */
-  function drill({ at: [u, v], r, depth = r * .6, wall = '#a86f34', floor = '#4a2b0e', dot = 0 }, axis, on, u0, v0) {
+  function drill({ at: [u, v], r, depth = r * .6, wall = '#a86f34', floor = '#4a2b0e', dot = 0 }, axis, on, u0, v0, view = [1, 1, 1]) {
     const n = 40, rim = Array.from({ length: n }, (_, i) => [u + r * Math.cos(i / n * 2 * Math.PI), v + r * Math.sin(i / n * 2 * Math.PI)]);
     // Точка на дні й точка на грані, що збігаються на екрані: зсув уздовж грані дорівнює глибині
-    const [du, dv] = [depth, depth], inside = (p, a, b) => Math.hypot(p[0] - a, p[1] - b) <= r;
+    const [du, dv] = [1, 2].map((n) => depth * view[(axis + n) % 3] / view[axis]), inside = (p, a, b) => Math.hypot(p[0] - a, p[1] - b) <= r;
     const seen = hull([...rim.filter((p) => inside(p, u + du, v + dv)), ...rim.map((p) => [p[0] + du, p[1] + dv]).filter((p) => inside(p, u, v))]);
     const draw = (points) => polygon(points.map((p) => on(u0 + p[0], v0 + p[1])));
     const line = print ? '#000' : '#5a3510';
@@ -321,17 +322,20 @@ export function paint(scene, view, options) {
   }
 
   /** Деталь довільного обрису: видно сам обрис і ті ребра, що дивляться на нас. */
-  function outline(item) {
-    const { axis, shape, mat, layers = 0 } = item, far = item.a[axis], near = item.b[axis];
-    const point = ([u, v], d) => at(axis === 1 ? [u, d, v] : [u, v, d]), edge = EDGE[mat], thin = print ? .7 : 1.1;
-    const front = polygon(shape.map((p) => point(p, near)));
-    const seen = rims(item).filter(({ normal }) => normal[0] + normal[1] + normal[2] > .01)
-      .map((rim) => ({ ...rim, quad: polygon([point(rim.p, far), point(rim.q, far), point(rim.q, near), point(rim.p, near)]) }));
+  function outline(item, hinge) {
+    const { axis, shape, mat, layers = 0, cuts = [] } = item, far = item.a[axis], near = item.b[axis];
+    const point = ([u, v], d) => at(axis === 1 ? [u, d, v] : [u, v, d], hinge), edge = EDGE[mat], thin = print ? .7 : 1.1;
+    const c = Math.cos(hinge?.angle || 0), s = Math.sin(hinge?.angle || 0), view = [1, c + s, c - s];      // напрям погляду за осями деталі
+    const spin = (n) => [n[0], n[1] * c - n[2] * s, n[1] * s + n[2] * c], facing = ({ normal: n }) => n[0] * view[0] + n[1] * view[1] + n[2] * view[2] > .01;
+    const front = [shape, ...cuts].map((line) => polygon(line.map((p) => point(p, near)))).join('');
+    const quad = (rim) => ({ ...rim, quad: polygon([point(rim.p, far), point(rim.q, far), point(rim.q, near), point(rim.p, near)]) });
+    const seen = rims(item).filter(facing).map(quad);
+    const inner = cuts.flatMap((line) => rims({ shape: line, axis })).map((rim) => ({ ...rim, i: 'cut', normal: rim.normal.map((v) => -v) })).filter(facing).map(quad);
 
     // Темний контур під усім, далі ребра без ліній між ними: заокруглення виходить гладеньке
-    let svg = `<path d="${seen.map((rim) => rim.quad).join('')}" fill="${edge}" stroke="${edge}" stroke-width="${thin * 1.6}" stroke-linejoin="round"/>`;
-    for (const { i, normal, quad } of seen) {
-      const own = item.rims?.[i] || mat, rgb = shade(own, normal);
+    let svg = `<path d="${[...inner, ...seen].map((rim) => rim.quad).join('')}" fill="${edge}" stroke="${edge}" stroke-width="${thin * 1.6}" stroke-linejoin="round"/>`;
+    for (const { i, normal, quad } of [...inner, ...seen]) {
+      const own = item.rims?.[i] || mat, rgb = shade(own, spin(normal));
       if (WOODEN.has(own)) [.95, .9, .84].forEach((f, n) => { rgb[n] = Math.round(rgb[n] * f); });
       svg += `<path d="${quad}" fill="rgb(${rgb})" stroke="rgb(${rgb})" stroke-width=".6"/>`;
     }
@@ -347,8 +351,8 @@ export function paint(scene, view, options) {
     }).join('');
     if (sharp) svg += `<path d="${sharp}" stroke="${edge}" stroke-width="${thin}"/>`;
 
-    const main = item.face || mat, normal = axis === 1 ? [0, 1, 0] : [0, 0, 1], rgb = shade(main, normal);
-    svg += `<path d="${front}" fill="rgb(${rgb})" stroke="${edge}" stroke-width="${thin}" stroke-linejoin="round"/>`;
+    const main = item.face || mat, normal = axis === 1 ? [0, 1, 0] : [0, 0, 1], rgb = shade(main, spin(normal)), open = cuts.length ? ' fill-rule="evenodd"' : '';
+    svg += `<path d="${front}" fill="rgb(${rgb})"${open} stroke="${edge}" stroke-width="${thin}" stroke-linejoin="round"/>`;
     if (item.bevel) {
       const bright = rgb.map((c, i) => Math.round(c + (255 - c) * [.5, .42, .3][i]));
       svg += `<path d="${seen.map(({ p, q }) => `M${xy(point(p, near))}L${xy(point(q, near))}`).join('')}" stroke="rgb(${bright})" stroke-width="${(item.bevel * k * .7).toFixed(1)}" stroke-linecap="round"/>`
@@ -357,34 +361,37 @@ export function paint(scene, view, options) {
     if (WOODEN.has(main)) svg += `<path d="${fibres(item).map((path) => `M${xy(point(path[0], near))}Q${xy(point(path[1], near))} ${xy(point(path[2], near))}`).join('')}" fill="none" stroke="${edge}" stroke-opacity=".34" stroke-width=".9"/>`;
 
     const on = axis === 1 ? (u, v) => point([v, u], near) : (u, v) => point([u, v], near);
-    for (const hole of item.holes) svg += drill(axis === 1 ? { ...hole, at: [hole.at[1], hole.at[0]] } : hole, axis, on, 0, 0);
+    for (const hole of item.holes) svg += drill(axis === 1 ? { ...hole, at: [hole.at[1], hole.at[0]] } : hole, axis, on, 0, 0, view);
     for (const mark of item.over || []) {
-      const path = mark.path.map((p) => at(p));
+      const path = mark.path.map((p) => at(p, hinge));
       svg += mark.fill ? `<path d="${polygon(path)}" fill="${mark.fill}"/>`
         : stroke(path, mark.stroke, Math.max(mark.width * k, .6).toFixed(1), { dash: mark.dash?.map((v) => (v * k).toFixed(1)).join(' ') });
     }
     return svg + written(item, axis);
   }
 
-  /** Волокна вздовж деталі: рівнобіжні лінії, обрізані її обрисом. */
-  function fibres({ id, shape, grain }) {
+  /** Волокна вздовж деталі: рівнобіжні лінії, обрізані її обрисом і вирізами. */
+  function fibres({ id, shape, grain, cuts: windows = [] }) {
     const random = seeded(id), c = Math.cos(grain), s = Math.sin(grain);
-    const flat = shape.map(([u, v]) => [u * c + v * s, v * c - u * s]), back = (p, q) => [p * c - q * s, p * s + q * c];
-    const low = Math.min(...flat.map((p) => p[1])), span = Math.max(...flat.map((p) => p[1])) - low, count = clamp(Math.round(span / 13), 2, 9);
+    const flat = [shape, ...windows].map((line) => line.map(([u, v]) => [u * c + v * s, v * c - u * s])), back = (p, q) => [p * c - q * s, p * s + q * c];
+    const low = Math.min(...flat[0].map((p) => p[1])), span = Math.max(...flat[0].map((p) => p[1])) - low, count = clamp(Math.round(span / 13), 2, 9);
     return Array.from({ length: count }, (_, n) => {
-      const q = low + span * (n + .3 + random() * .4) / count, bend = (random() - .5) * span / count * .8, cuts = [];
-      flat.forEach(([p0, q0], i) => {
-        const [p1, q1] = flat[(i + 1) % flat.length];
-        if ((q0 > q) !== (q1 > q)) cuts.push(p0 + (p1 - p0) * (q - q0) / (q1 - q0));
+      const q = low + span * (n + .3 + random() * .4) / count, bend = (random() - .5) * span / count * .8;
+      const ends = flat.flatMap((line) => line.flatMap(([p0, q0], i) => {
+        const [p1, q1] = line[(i + 1) % line.length];
+        return (q0 > q) !== (q1 > q) ? [p0 + (p1 - p0) * (q - q0) / (q1 - q0)] : [];
+      })).sort((p0, p1) => p0 - p1);
+      const parts = windows.length ? ends.flatMap((p, i) => (i % 2 ? [[ends[i - 1], p]] : [])) : ends.length > 1 ? [[ends[0], ends[ends.length - 1]]] : [];
+      return parts.map(([from, to]) => {
+        const long = to - from, a = from + long * (.03 + random() * .14), b = to - long * (.03 + random() * .14);
+        return [back(a, q), back((a + b) / 2, q + bend), back(b, q)];
       });
-      const from = Math.min(...cuts), to = Math.max(...cuts), long = to - from, a = from + long * (.03 + random() * .14), b = to - long * (.03 + random() * .14);
-      return cuts.length < 2 ? null : [back(a, q), back((a + b) / 2, q + bend), back(b, q)];
-    }).filter(Boolean);
+    }).flat();
   }
 
   function block(item, hinge) {
-    if (item.shape) return item.fade < 1 ? `<g opacity="${item.fade.toFixed(2)}">${outline(item)}</g>` : outline(item);
-    if (item.draw) return drawn ? `<g opacity="${drawn}">${item.draw({ at, stroke, polygon, print, k })}</g>` : '';
+    if (item.shape) return item.fade < 1 ? `<g opacity="${item.fade.toFixed(2)}">${outline(item, hinge)}</g>` : outline(item, hinge);
+    if (item.draw) return drawn ? `<g opacity="${drawn}">${item.draw({ at: (p) => at(p, hinge), stroke, polygon, print, k })}</g>` : '';
     const c = hinge ? Math.cos(hinge.angle) : 1, s = hinge ? Math.sin(hinge.angle) : 0;
     const svg = face(item, 0, true, hinge) + face(item, 1, c + s > 0, hinge) + face(item, 2, c - s > 0, hinge);
     return item.fade < 1 ? `<g opacity="${item.fade.toFixed(2)}">${svg}</g>` : svg;

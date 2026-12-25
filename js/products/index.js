@@ -7,11 +7,12 @@
 import { cloud } from '../cloud.js';
 import { customProduct } from './custom.js';
 import lampa from './lampa.js';
+import pidstavka from './pidstavka.js';
 import robot from './robot.js';
 import servetnytsia from './servetnytsia/index.js';
 import shkatulka from './shkatulka.js';
 
-const builtIn = [robot, servetnytsia, shkatulka, lampa];
+const builtIn = [robot, pidstavka, servetnytsia, shkatulka, lampa];
 const CACHE = 'maisternia:products';
 
 let own = [];
