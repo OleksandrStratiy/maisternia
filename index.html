@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Майстерня</title>
+<meta name="description" content="Покрокові картки виробів для уроків технологій: креслення, кроки з малюнками, перевірка вчителя.">
+<meta name="theme-color" content="#2055c4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b479f" media="(prefers-color-scheme: dark)">
+<!-- Дозволяємо скрипти лише з цього сайту, а запити лише до Supabase -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/fira-condensed-700-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fira-sans-400-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/print.css" media="print">
+<script src="lib/supabase.js" defer></script>
+<script src="js/app.js" type="module"></script>
+</head>
+<body>
+<header id="bar"></header>
+<main id="view">
+  <!-- Це видно, лише якщо сайт за вісім секунд не запустився -->
+  <p class="wait late">Сайт не запустився. Якщо ви відкрили index.html подвійним натиском, йому потрібен локальний сервер: як його ввімкнути, написано в README.md.</p>
+</main>
+<div id="toast" role="status"></div>
+<div id="paper"></div>
+</body>
+</html>

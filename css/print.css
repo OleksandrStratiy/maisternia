@@ -1,0 +1,26 @@
+/* Картка на папері, A4. Вміст готує js/views/sheet.js */
+
+@page { size: A4; margin: 9mm 12mm; }
+body { background: #fff; color: #000; font-size: 10.5pt; line-height: 1.28; }
+#bar, #view, #toast, dialog { display: none !important; }
+#paper { display: block; --ink: #000; --mute: #333; --line: #999; --cut: #d3281f; --halo: #fff; --field: #fff; }
+#paper h1 { font-size: 25pt; }
+#paper h2 { font-size: 15pt; margin: 5mm 0 1.5mm; }
+#paper h3 { font-size: 12.5pt; margin: 0 0 .7mm; }
+#paper p { margin: 0 0 .6mm; max-width: none; }
+#paper svg { display: block; }
+#paper img { display: block; max-width: 100%; }
+#paper .id { display: flex; gap: 8mm; margin: 3mm 0 2mm; font-size: 11pt; }
+#paper .id span { flex: 1; border-bottom: 1px solid #000; }
+#paper .id span + span { flex: .35; }
+#paper .top { display: grid; grid-template-columns: 78mm 1fr; gap: 6mm; align-items: center; }
+#paper .top.photo { display: block; }
+#paper .top.photo img { max-height: 90mm; }
+#paper th, #paper td { padding: 1.1mm 2mm 1.1mm 0; font-size: 10.5pt; }
+#paper .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
+#paper .two li { padding: .9mm 0; border-bottom: 1px solid #999; }
+#paper .step { display: grid; grid-template-columns: 44mm 1fr; gap: 4mm; break-inside: avoid; border-top: 1px solid #999; padding: 1.5mm 0 1.2mm; }
+#paper .step img { max-height: 34mm; }
+#paper .bx { display: inline-block; margin-right: 5mm; }
+#paper .bx::before { content: ""; display: inline-block; width: 3.4mm; height: 3.4mm; border: 1.3px solid #000; margin-right: 2mm; vertical-align: -.5mm; }
+#paper .page { break-before: page; }

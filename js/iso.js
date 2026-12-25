@@ -1,0 +1,314 @@
+// iso.js: малює вироби в ізометрії. Без бібліотек, на виході звичайний SVG.
+//
+// Сцена складається з брусків. Осі: x — уздовж виробу, y — до глядача, z — вгору, усе в міліметрах.
+//
+//   items   бруски { id, a, b, grain, mat }: a і b — протилежні кути, grain — вісь волокон (0 x, 1 y, 2 z)
+//           lid     — обертається разом із кришкою (scene.hinge)
+//           fly     — висить у повітрі, тіні не дає
+//           decals  — накладки на грань (клей, стрічка)
+//           notes   — напис олівцем на грані
+//           screws  — головки шурупів
+//           draw    — замість бруска довільний малюнок
+//   labels  підписи з виноскою { at, by: [dx, dy] або 'top', text }, «|» переносить рядок
+//   dims    розмірні лінії { from, to, out, text }
+//   arrows  стрілки { path, dark, both }
+//   lines   лінії { path, kind: 'cut' | 'pencil' | 'guide', dash }
+//   pad     поля навколо малюнка: зверху, справа, знизу, зліва (у висотах шрифту)
+//   ground  висота столу, на який падає тінь
+
+const COS30 = Math.cos(Math.PI / 6);
+
+const COLOR = {
+  wood:  [250, 221, 170], lac:   [243, 190, 116], slat: [255, 240, 212],
+  block: [190, 136, 82],  sand:  [150, 86, 68],   steel: [226, 232, 240],
+  dark:  [46, 60, 92],    bench: [148, 110, 84],  hair:  [96, 66, 44],
+};
+const EDGE = {
+  wood: '#7a4c1c', lac: '#744312', slat: '#7a4c1c', block: '#54350f', sand: '#4a2317',
+  steel: '#56647b', dark: '#0e182d', bench: '#4f321d', hair: '#2e1d10',
+};
+const WOODEN = new Set(['wood', 'lac', 'slat', 'bench']);
+const FONT = `FiraC,'Arial Narrow',sans-serif`;
+
+export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+const project = (p) => [(p[0] - p[1]) * COS30, (p[0] + p[1]) / 2 - p[2]];
+
+/** Поворот навколо завіси, вісь уздовж x. */
+function turn(p, hinge) {
+  if (!hinge || !hinge.angle) return p;
+  const c = Math.cos(hinge.angle), s = Math.sin(hinge.angle);
+  const y = p[1] - hinge.y, z = p[2] - hinge.z;
+  return [p[0], hinge.y + y * c - z * s, hinge.z + y * s + z * c];
+}
+
+const corners = (item) => Array.from({ length: 8 }, (_, n) =>
+  [0, 1, 2].map((axis) => (n >> axis & 1 ? item.b[axis] : item.a[axis])));
+
+/** Випадковість, однакова щоразу для того самого бруска: волокна не «стрибають». */
+function seeded(text) {
+  let a = 7;
+  for (const ch of text) a = (a * 31 + ch.charCodeAt(0)) | 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const pen = document.createElement('canvas').getContext('2d');
+function textWidth(lines, size) {
+  pen.font = `700 ${size}px ${FONT}`;
+  return Math.max(...lines.map((line) => pen.measureText(line).width));
+}
+
+/** Порядок малювання: спершу дальні бруски. view — напрям погляду за осями. */
+function sortByDepth(items, view) {
+  const seen = new Set(), out = [];
+  const behind = (p, q) => {
+    let front = false, back = false;
+    for (let i = 0; i < 3; i++) {
+      if (p.b[i] <= q.a[i] + .005) view[i] > 0 ? back = true : front = true;
+      if (q.b[i] <= p.a[i] + .005) view[i] > 0 ? front = true : back = true;
+    }
+    return back && !front;
+  };
+  const visit = (item) => {
+    if (seen.has(item)) return;
+    seen.add(item);
+    for (const other of items) if (other !== item && !seen.has(other) && behind(other, item)) visit(other);
+    out.push(item);
+  };
+  items.forEach(visit);
+  return out;
+}
+
+/** Опукла оболонка точок: контур тіні. */
+function hull(points) {
+  const sorted = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const h = [];
+    for (const p of list) {
+      while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop();
+      h.push(p);
+    }
+    h.pop();
+    return h;
+  };
+  return half(sorted).concat(half(sorted.reverse()));
+}
+
+/** Масштаб і зсув, за яких сцена вміщується у w × h. */
+export function fit(scene, w, h, size) {
+  const [top, right, bottom, left] = scene.pad.map((v) => v * size);
+  const points = scene.items
+    .filter((item) => !item.draw || item.framed)
+    .flatMap((item) => corners(item).map((c) => project(turn(c, item.lid && scene.hinge))));
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min((w - left - right) / (x1 - x0), (h - top - bottom) / (y1 - y0), 3.4);
+  return {
+    k,
+    x: left + (w - left - right - (x1 - x0) * k) / 2 - x0 * k,
+    y: top + (h - top - bottom - (y1 - y0) * k) / 2 - y0 * k,
+  };
+}
+
+/**
+ * Малює сцену й повертає вміст <svg>.
+ * view — результат fit(); options: { size — кегль, w, h, notes — видимість написів 0…1, print }
+ */
+export function paint(scene, view, options) {
+  const { size, print = false, notes: shown = 1 } = options;
+  const k = view.k, out = [], ink = print ? '#000' : '#fff', red = print ? '#d3281f' : '#e2322a';
+
+  const at = (p, hinge) => {
+    const q = project(turn(p, hinge));
+    return [view.x + q[0] * k, view.y + q[1] * k];
+  };
+  const xy = (p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  const polygon = (points) => `M${points.map(xy).join('L')}Z`;
+
+  const arrowHead = (from, to, length, color) => {
+    const t = Math.atan2(to[1] - from[1], to[0] - from[0]);
+    const wing = (d) => [to[0] - length * Math.cos(t + d), to[1] - length * Math.sin(t + d)];
+    return `<path d="${polygon([to, wing(.42), wing(-.42)])}" fill="${color}"/>`;
+  };
+  const stroke = (points, color, width, { end = false, start = false, dash } = {}) => {
+    const last = points.length - 1;
+    return `<path d="M${points.map(xy).join('L')}" fill="none" stroke="${color}" stroke-width="${width}"`
+      + ` stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`
+      + (end ? arrowHead(points[last - 1], points[last], width * 3.6, color) : '')
+      + (start ? arrowHead(points[1], points[0], width * 3.6, color) : '');
+  };
+
+  // Тінь на столі
+  if (!print && scene.ground != null) {
+    const d = scene.items.filter((item) => !item.draw && !item.fly).map((item) => polygon(hull(
+      corners(item).map((c) => turn(c, item.lid && scene.hinge)).map((c) => {
+        const up = c[2] - scene.ground;
+        return at([c[0] + up * .42, c[1] - up * .2, scene.ground]);
+      })))).join('');
+    out.push(`<path d="${d}" fill="var(--deep)"/>`);
+  }
+
+  function face(item, axis, positive, hinge) {
+    const j = (axis + 1) % 3, l = (axis + 2) % 3;
+    const on = (u, v) => {
+      const p = [];
+      p[axis] = positive ? item.b[axis] : item.a[axis];
+      p[j] = u;
+      p[l] = v;
+      return at(p, hinge);
+    };
+
+    // Світло: верх найясніший, правий бік найтемніший
+    let normal = [0, 0, 0];
+    normal[axis] = positive ? 1 : -1;
+    if (hinge && hinge.angle) {
+      const c = Math.cos(hinge.angle), s = Math.sin(hinge.angle);
+      normal = [normal[0], normal[1] * c - normal[2] * s, normal[1] * s + normal[2] * c];
+    }
+    const light = [.72, .87, 1].reduce((sum, f, i) => sum + normal[i] ** 2 * (normal[i] >= 0 ? f : .62), 0);
+    const base = COLOR[item.mat], warm = base[0] > base[2];
+    const rgb = base.map((c, i) => {
+      const lit = c * light ** (warm ? [.62, 1.05, 1.5][i] : 1);
+      return Math.round(print ? 255 - (255 - lit) * .5 : lit);
+    });
+    const woody = WOODEN.has(item.mat), end = woody && axis === item.grain;
+    if (end) [.93, .86, .78].forEach((f, i) => { rgb[i] = Math.round(rgb[i] * f); });
+
+    const outline = [on(item.a[j], item.a[l]), on(item.b[j], item.a[l]), on(item.b[j], item.b[l]), on(item.a[j], item.b[l])];
+    let svg = `<path d="${polygon(outline)}" fill="rgb(${rgb})" stroke="${EDGE[item.mat]}" stroke-width="${print ? .7 : 1.1}" stroke-linejoin="round"/>`;
+
+    // Волокна: довгі лінії на пласті, річні кільця на торці
+    if (woody) {
+      const random = seeded(item.id + axis);
+      const along = end ? (item.b[j] - item.a[j] > item.b[l] - item.a[l] ? l : j) : item.grain;
+      const across = j === along ? l : j;
+      const a0 = item.a[along], a1 = item.b[along], c0 = item.a[across], span = item.b[across] - c0;
+      const count = end ? clamp(Math.round(span / 7), 2, 14) : clamp(Math.round(span / 15), 1, 7);
+      const q = (u, v) => xy(along === j ? on(u, v) : on(v, u));
+      let d = '';
+      for (let i = 0; i < count; i++) {
+        const c = c0 + span * (i + .3 + random() * .4) / count;
+        const bend = end ? clamp(span * .05, 1, 3.4) : (random() - .5) * span / count * 1.1;
+        const s = a0 + (a1 - a0) * (end ? 0 : random() * .18), e = a0 + (a1 - a0) * (end ? 1 : 1 - random() * .18);
+        d += `M${q(s, c)}Q${q((s + e) / 2, clamp(c + bend, c0 + .5, c0 + span - .5))} ${q(e, c)}`;
+      }
+      svg += `<path d="${d}" fill="none" stroke="${EDGE[item.mat]}" stroke-opacity="${end ? .62 : .34}" stroke-width="${end ? 1 : .9}"/>`;
+    }
+
+    // Зерно шліфувального паперу
+    if (item.mat === 'sand' && axis === 2 && !print) {
+      const random = seeded(item.id);
+      const dots = Array.from({ length: 90 }, () =>
+        `M${xy(on(item.a[j] + random() * (item.b[j] - item.a[j]), item.a[l] + random() * (item.b[l] - item.a[l])))}h.1`).join('');
+      svg += `<path d="${dots}" stroke="#d9a48f" stroke-width="1.6" stroke-linecap="round"/>`;
+    }
+
+    if (hinge && hinge.angle) return svg;
+
+    for (const decal of item.decals) {
+      if (decal.face !== axis) continue;
+      const u0 = Math.max(decal.a[j], item.a[j]), u1 = Math.min(decal.b[j], item.b[j]);
+      const v0 = Math.max(decal.a[l], item.a[l]), v1 = Math.min(decal.b[l], item.b[l]);
+      if (u1 > u0 && v1 > v0) {
+        svg += `<path d="${polygon([on(u0, v0), on(u1, v0), on(u1, v1), on(u0, v1)])}" fill="${decal.fill}"`
+          + `${decal.stroke ? ` stroke="${decal.stroke}" stroke-width=".9" stroke-linejoin="round"` : ''}/>`;
+      }
+    }
+    for (const [screwAxis, ...p] of item.screws) {
+      if (screwAxis !== axis) continue;
+      const c = at(p);
+      svg += `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="${(1.7 * k).toFixed(1)}" fill="#46546d"/>`;
+    }
+    for (const note of item.notes) {
+      if (note.face !== axis || !shown) continue;
+      const u = axis === 0 ? [COS30, -.5] : [COS30, .5], v = axis === 2 ? [-COS30, .5] : [0, 1], p = at(note.at);
+      const fs = Math.min(note.size * size / 16, note.width * k / (Math.max(...note.lines.map((s) => s.length)) * .44));
+      if (fs < 7) continue;
+      const rows = note.lines.map((s, i) => `<text y="${((i - (note.lines.length - 1) / 2) * fs * .95 + fs * .3).toFixed(1)}">${s}</text>`).join('');
+      svg += `<g transform="matrix(${[...u, ...v].map((c) => c.toFixed(3))},${p[0].toFixed(1)},${p[1].toFixed(1)})" opacity="${shown}"`
+        + ` font-family="Pencil,cursive" font-weight="700" font-size="${fs.toFixed(1)}" text-anchor="middle" fill="#3a2a1c">${rows}</g>`;
+    }
+    return svg;
+  }
+
+  function block(item, hinge) {
+    if (item.draw) return shown ? `<g opacity="${shown}">${item.draw({ at, stroke, polygon, print })}</g>` : '';
+    const c = hinge ? Math.cos(hinge.angle) : 1, s = hinge ? Math.sin(hinge.angle) : 0;
+    const svg = face(item, 0, true, hinge) + face(item, 1, c + s > 0, hinge) + face(item, 2, c - s > 0, hinge);
+    return item.fade < 1 ? `<g opacity="${item.fade.toFixed(2)}">${svg}</g>` : svg;
+  }
+
+  // Відкриту кришку малюємо окремо: до чи після низу, залежно від кута
+  const angle = scene.hinge ? scene.hinge.angle : 0;
+  if (!angle) {
+    sortByDepth(scene.items, [1, 1, 1]).forEach((item) => out.push(block(item)));
+  } else {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const base = () => sortByDepth(scene.items.filter((i) => !i.lid), [1, 1, 1]).forEach((i) => out.push(block(i)));
+    const lid = () => sortByDepth(scene.items.filter((i) => i.lid), [1, c + s, c - s]).forEach((i) => out.push(block(i, scene.hinge)));
+    if (angle > Math.PI / 4) { lid(); base(); } else { base(); lid(); }
+  }
+
+  if (!shown) return out.join('');
+
+  let marks = '';
+  for (const line of scene.lines) {
+    const color = line.kind === 'cut' ? red : line.kind === 'pencil' ? '#22304a' : ink;
+    marks += stroke(line.path.map((p) => at(p)), color, (line.width || 2) * (print ? .7 : 1), { dash: line.dash });
+  }
+  for (const arrow of scene.arrows) {
+    marks += stroke(arrow.path.map((p) => at(p)), arrow.dark ? '#14223c' : ink, (arrow.width || 3) * (print ? .6 : 1), { end: true, start: arrow.both });
+  }
+  for (const dim of scene.dims) {
+    const out2d = project(dim.out), len = Math.hypot(...out2d), dir = [out2d[0] / len, out2d[1] / len];
+    const shift = (p, d) => [p[0] + dir[0] * d, p[1] + dir[1] * d];
+    const a = at(dim.from), b = at(dim.to), a1 = shift(a, 1.7 * size), b1 = shift(b, 1.7 * size);
+    let deg = Math.atan2(b1[1] - a1[1], b1[0] - a1[0]) * 180 / Math.PI;
+    if (deg > 89) deg -= 180;
+    if (deg < -91) deg += 180;
+    marks += stroke([a, shift(a1, size * .35)], ink, 1) + stroke([b, shift(b1, size * .35)], ink, 1)
+      + stroke([a1, b1], ink, 1.6, { end: true, start: true })
+      + `<text transform="translate(${((a1[0] + b1[0]) / 2).toFixed(1)} ${((a1[1] + b1[1]) / 2).toFixed(1)}) rotate(${deg.toFixed(1)})" y="${(-size * .38).toFixed(1)}"`
+      + ` text-anchor="middle" fill="${ink}" paint-order="stroke" stroke="var(--halo)" stroke-width="${print ? 3 : 5}" stroke-linejoin="round"`
+      + ` font-family="${FONT}" font-weight="700" font-size="${size}">${dim.text}</text>`;
+  }
+  for (const label of scene.labels) {
+    const rows = label.text.split('|'), a = at(label.at), wide = textWidth(rows, size), step = size * 1.14, high = step * rows.length;
+    const above = label.by === 'top';
+    const ex = above ? clamp(a[0], wide / 2 + 10, options.w - wide / 2 - 10) : a[0] + label.by[0] * size;
+    const ey = above ? high + 6 : a[1] + label.by[1] * size;
+    const x = above ? ex - wide / 2 : clamp(label.by[0] < 0 ? ex - wide - 3 : ex + 3, 8, options.w - wide - 8);
+    const y = above ? 4 : clamp(ey - high / 2, 3, options.h - high - 4);
+    marks += stroke([a, [ex, ey]], ink, print ? 1 : 1.5)
+      + `<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="${print ? 1.8 : 3.4}" fill="${ink}"/>`
+      + `<rect x="${(x - 5).toFixed(1)}" y="${(y - 2).toFixed(1)}" width="${(wide + 10).toFixed(1)}" height="${(high + 4).toFixed(1)}" rx="5" fill="var(--halo)"/>`
+      + `<text fill="${ink}" font-family="${FONT}" font-weight="700" font-size="${size}"${above ? ' text-anchor="middle"' : ''}>`
+      + rows.map((row, i) => `<tspan x="${(above ? ex : x).toFixed(1)}" y="${(y + step * (i + .8)).toFixed(1)}">${row}</tspan>`).join('') + '</text>';
+  }
+  out.push(shown < 1 ? `<g opacity="${shown.toFixed(2)}">${marks}</g>` : marks);
+  return out.join('');
+}
+
+/** Готовий <svg> сталого розміру: для плиток і друку. */
+export function picture(scene, w, h, { size = 14, print = false, notes = 1, alt = scene.alt } = {}) {
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${alt}">`
+    + paint(scene, fit(scene, w, h, size), { size, w, h, print, notes }) + '</svg>';
+}
+
+/** Порожня сцена з помічниками add() і label(). */
+export function createScene(pad = [1.4, 1.2, 1.4, 1.2]) {
+  const scene = { items: [], labels: [], dims: [], arrows: [], lines: [], pad, ground: 0, hinge: null, alt: '' };
+  scene.add = (id, a, b, grain = 0, extra = {}) => {
+    const item = { id, a, b, grain, mat: 'wood', decals: [], notes: [], screws: [], ...extra };
+    scene.items.push(item);
+    return item;
+  };
+  scene.label = (at, by, text) => scene.labels.push({ at, by, text });
+  return scene;
+}

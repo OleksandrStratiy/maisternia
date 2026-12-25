@@ -1,0 +1,302 @@
+// Клас на уроці: хто на якому кроці, хто кличе вчителя, учні й вироби класу.
+
+import { cloud } from '../cloud.js';
+import { product, products } from '../products/index.js';
+import { stepState } from '../store.js';
+import { $, $$, esc, icon, toast, ask, busy, explain, openDialog, plural, ago } from '../ui.js';
+import qrcode from '../../lib/qrcode.js';
+
+const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+const site = () => location.origin + location.pathname;
+
+/** QR-код однією лінією SVG. */
+function qr(text) {
+  const code = qrcode(0, 'M');
+  code.addData(text);
+  code.make();
+  const n = code.getModuleCount();
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+  return `<svg class="qr" viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="QR-код для входу в клас"><path d="M-2 -2h${n + 4}v${n + 4}h-${n + 4}z" fill="#fff"/><path d="${d}" fill="#14223c"/></svg>`;
+}
+
+let lastProduct = {};       // який виріб дивилися в якому класі
+
+export function classPage(root, { go, bar }, id, tab = '') {
+  let group = null, stop = () => {};
+  bar({ back: { href: '#/klasy', title: 'Клас' } });
+  root.innerHTML = '<p class="wait">Завантажую клас…</p>';
+
+  const tabs = [['', 'Урок'], ['uchni', 'Учні'], ['vyroby', 'Вироби']];
+  const frame = () => {
+    bar({ back: { href: '#/klasy', title: group.name } });
+    root.innerHTML = `
+      <section class="hero slim"><div class="hero-text"><h1>${esc(group.name)}</h1></div>
+        <button type="button" class="plate" data-qr><small>Код класу</small><b>${spaced(group.code)}</b></button></section>
+      <section class="band">
+        <div class="tabs">${tabs.map(([path, title]) => `<a href="#/klas/${id}${path ? `/${path}` : ''}"${path === tab ? ' aria-current="page"' : ''}>${title}</a>`).join('')}</div>
+        <div class="leaf"></div>
+      </section>`;
+    $('[data-qr]', root).onclick = showQr;
+    return $('.leaf', root);
+  };
+
+  function showQr() {
+    const url = `${site()}#/k/${group.code}`;
+    openDialog(`<div class="poster"><div>${qr(url)}</div><div><h2>${esc(group.name)}</h2>
+      <p>Наведи камеру на код і увійди через Google.</p>
+      <p>Або відкрий <b>${esc(site().replace(/^https?:\/\//, '').replace(/\/$/, ''))}</b> і введи код</p><p class="big">${spaced(group.code)}</p></div></div>`, { wide: true });
+  }
+
+  (async () => {
+    try { group = (await cloud.classes()).find((c) => c.id === id); } catch (error) { root.innerHTML = `<p class="wait">${esc(explain(error))}</p>`; return; }
+    if (!root.isConnected || !$('.wait', root)) return;
+    if (!group) { go('#/klasy'); return; }
+    const leaf = frame();
+    stop = { '': lesson, uchni: pupils, vyroby: making }[tab](leaf) || stop;
+  })();
+
+  // =================================================================== Урок ===
+
+  function lesson(leaf) {
+    const list = group.products.map((p) => ({ item: product(p.id), params: p.params })).filter((p) => p.item);
+    if (!list.length) {
+      leaf.innerHTML = `<div class="empty"><h2>Що робить ${esc(group.name)}?</h2><p>Виберіть виріб, і тут з’явиться поступ кожного учня.</p><a class="go" href="#/klas/${id}/vyroby">Вибрати виріб</a></div>`;
+      return undefined;
+    }
+    let now = list.find((p) => p.item.id === lastProduct[id]) || list[0];
+    let rows = null, loaded = 0, shown = '', opened = null, timer = 0, gone = false;
+    const steps = () => now.item.steps({ ...now.item.defaults, ...now.params });
+
+    leaf.innerHTML = `
+      ${list.length > 1 ? `<div class="chips">${list.map((p) => `<button type="button" data-product="${esc(p.item.id)}" aria-pressed="${p === now}">${esc(p.item.title)}</button>`).join('')}</div>` : ''}
+      <div id="board"><p class="wait">Дивлюся, хто на якому кроці…</p></div>`;
+    const board = $('#board', leaf);
+
+    async function load() {
+      clearTimeout(timer);
+      const asked = now;
+      try {
+        const next = await cloud.board(id, now.item.id);
+        if (gone || asked !== now) return;
+        const more = rows && next.filter((r) => r.call_step).length > rows.filter((r) => r.call_step).length;
+        rows = next;
+        loaded = Date.now();
+        if (more) navigator.vibrate?.(200);
+        paint();
+      } catch (error) {
+        if (gone) return;
+        if (!rows) board.innerHTML = `<p class="wait">${esc(explain(error))}</p>`;
+      }
+      timer = setTimeout(load, document.hidden ? 20000 : 5000);
+    }
+
+    const since = (seconds) => (seconds == null ? null : seconds + Math.round((Date.now() - loaded) / 1000));
+
+    function paint() {
+      const all = steps(), title = (sid) => { const i = all.findIndex((s) => s.id === sid); return i < 0 ? '' : `${i + 1}. ${all[i].title}`; };
+      const key = JSON.stringify([now.item.id, rows.map(({ seen_ago, call_ago, ...r }) => r)]);
+      if (key === shown) { $$('[data-seen]', board).forEach((el) => { el.textContent = ago(since(rows[el.dataset.seen].seen_ago)); }); return; }
+      shown = key;
+
+      const calls = rows.filter((r) => r.call_step).sort((a, b) => b.call_ago - a.call_ago);
+      const finished = rows.filter((r) => r.finished).length;
+      const stages = [];
+      for (const s of all) { const last = stages.at(-1); if (last && last.name === s.stage) last.n++; else stages.push({ name: s.stage, n: 1 }); }
+
+      board.innerHTML = !rows.length
+        ? `<div class="empty"><h2>У класі ще нікого</h2><p>Покажіть учням QR-код на дошці. Кожен увійде через Google і одразу з’явиться тут.</p><button type="button" class="go" data-poster>Показати QR-код</button></div>`
+        : `
+        ${calls.length ? `<h2>${plural(calls.length, 'учень чекає', 'учні чекають', 'учнів чекають')} на вас</h2>
+          <ul class="calls">${calls.map((r) => `<li>
+            <div><b>${esc(r.name)}</b><p>${esc(title(r.call_step))}</p><p class="q">${esc(all.find((s) => s.id === r.call_step)?.teacher?.text || 'Перевірте крок')}?</p></div>
+            <div class="row"><button type="button" class="go" data-ok="${r.user_id}">${icon('check')}Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div></li>`).join('')}</ul>` : ''}
+        <h2>${plural(rows.length, 'учень', 'учні', 'учнів')}${finished ? `, ${plural(finished, 'завершив', 'завершили', 'завершили')}` : ''}</h2>
+        <div class="grid" style="--n:${all.length}">
+          ${stages.length > 1 ? `<div class="grid-head" aria-hidden="true"><span></span><span class="cells">${stages.map((s) => `<small style="flex:${s.n}">${esc(s.name)}</small>`).join('')}</span><span></span></div>` : ''}
+          ${rows.map((r, n) => {
+            const states = all.map((s) => stepState(now.item, s, r.state, r));
+            return `<button type="button" class="pupil" data-user="${r.user_id}">
+              <span class="name">${esc(r.name)}</span>
+              <span class="cells">${all.map((s, i) => `<i class="${r.call_step === s.id ? 'ask' : r.step === s.id && !states[i].ready ? 'now' : states[i].ready ? 'done' : ''}${i && all[i - 1].stage !== s.stage ? ' gap' : ''}"></i>`).join('')}</span>
+              <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : r.total ? esc(title(r.step)) : 'Ще не починав'}</span>
+              <span class="seen" data-seen="${n}">${ago(r.seen_ago)}</span></button>`;
+          }).join('')}
+        </div>`;
+      if (opened && $('dialog')) fillPupil();
+    }
+
+    // ---------------------------------------------------------- один учень ---
+
+    function answer(userId, ok, note = '') {
+      const r = rows.find((x) => x.user_id === userId), step = r.call_step;
+      r.checks = { ...r.checks, [step]: { ok, at: new Date().toISOString(), note } };
+      r.call_step = null;
+      paint();
+      busy(null, async () => {
+        await cloud.check(userId, now.item.id, step, ok, note);
+        toast(ok ? `${r.name}: перевірено` : `${r.name}: на доробку`, { label: 'Скасувати', run: () => busy(null, async () => { await cloud.check(userId, now.item.id, step, null); load(); }) });
+        load();
+      });
+    }
+
+    function redo(userId) {
+      const r = rows.find((x) => x.user_id === userId);
+      const dialog = openDialog(`<h2>Що виправити?</h2><p>${esc(r.name)} побачить це на своєму кроці. Можна нічого не писати, якщо пояснили на місці.</p>
+        <form id="redo"><label for="redo-note" class="wide-label">Пояснення<textarea id="redo-note" rows="3" maxlength="300"></textarea></label><button class="go">Надіслати</button></form>`);
+      $('#redo', dialog).onsubmit = (e) => { e.preventDefault(); const note = $('#redo-note', dialog).value; dialog.close(); answer(userId, false, note); };
+    }
+
+    let sheet = null, marks = null;
+    function openPupil(userId) {
+      opened = userId;
+      const r = rows.find((x) => x.user_id === userId);
+      marks = { points: r.points ? [...r.points] : [], note: r.note };
+      sheet = openDialog('<div id="pupil"></div>', { wide: true, onClose: () => { opened = sheet = null; } });
+      sheet.addEventListener('click', onPupil);
+      sheet.addEventListener('input', (e) => { if (e.target.id === 'note') marks.note = e.target.value; });
+      sheet.addEventListener('change', (e) => {
+        const { step } = e.target.dataset;
+        if (!step) return;
+        const x = rows.find((y) => y.user_id === opened), ok = e.target.checked ? true : null;
+        x.checks = { ...x.checks };
+        if (ok) x.checks[step] = { ok, at: new Date().toISOString() }; else delete x.checks[step];
+        busy(null, async () => { await cloud.check(opened, now.item.id, step, ok); load(); });
+      });
+      fillPupil();
+    }
+
+    function fillPupil() {
+      const box = sheet && $('#pupil', sheet), r = rows.find((x) => x.user_id === opened);
+      if (!box || !r) return;
+      if (box.contains(document.activeElement) && document.activeElement.id === 'note') return;    // не збиваємо, поки пишуть
+      const all = steps(), self = r.state.self || [], at = all.findIndex((s) => s.id === r.step);
+      const sum = marks.points.reduce((a, b) => a + (b || 0), 0), full = now.item.criteria.every((_, i) => marks.points[i]);
+      box.innerHTML = `
+        <h2>${esc(r.name)}</h2>
+        <p>${r.total ? `Крок ${at + 1} з ${all.length}: ${esc(all[at]?.title || '')}. Останні зміни: ${ago(since(r.seen_ago))}${r.seen_ago >= 60 ? ' тому' : ''}.` : 'Ще не починав цей виріб.'}</p>
+        ${r.call_step ? `<div class="check calling">${icon('hand')}<p><b>Чекає на перевірку</b>${esc(all.find((s) => s.id === r.call_step)?.teacher?.text || '')}</p>
+          <button type="button" class="go" data-ok="${r.user_id}">Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div>` : ''}
+        <div class="cols"><div>
+          <h3>Оцінка</h3>
+          ${now.item.criteria.map((c, n) => `<div class="mark"><span>${esc(c[0])}<small>${self[n] ? `учень поставив собі ${esc(self[n])}` : esc(c[1])}</small></span>
+            <span class="points">${[1, 2, 3].map((p) => `<button type="button" data-point="${n}-${p}" aria-pressed="${marks.points[n] === p}">${p}</button>`).join('')}</span></div>`).join('')}
+          <label for="note" class="wide-label">Коментар для учня<textarea id="note" rows="2" maxlength="500">${esc(marks.note)}</textarea></label>
+          <button type="button" class="go" data-grade${full ? '' : ' disabled'}>${full ? `Поставити ${sum}` : 'Поставте всі чотири бали'}</button>
+        </div><div>
+          <h3>Кроки</h3>
+          <ul class="lines">${all.map((s, i) => {
+            const st = stepState(now.item, s, r.state, r), byHand = r.state.hand?.[s.id] && !r.checks[s.id]?.ok;
+            return `<li class="step-line${st.ready ? ' done' : ''}"><span>${i + 1}. ${esc(s.title)}${st.redo ? '<small>на доробці</small>' : byHand ? '<small>позначено на пристрої учня</small>' : ''}</span>
+              ${s.teacher ? `<label class="tiny"><input type="checkbox" data-step="${esc(s.id)}"${r.checks[s.id]?.ok ? ' checked' : ''}>перевірено</label>` : ''}</li>`;
+          }).join('')}</ul></div></div>`;
+    }
+
+    function onPupil(e) {
+      const button = e.target.closest('button');
+      if (!button) return;
+      const d = button.dataset;
+      if (d.ok) answer(d.ok, true);
+      else if (d.redo) redo(d.redo);
+      else if (d.point) {
+        const [n, p] = d.point.split('-').map(Number);
+        marks.points[n] = marks.points[n] === p ? 0 : p;
+        fillPupil();
+        $(`[data-point="${d.point}"]`, sheet)?.focus();
+      } else if ('grade' in d) {
+        const grade = marks.points.reduce((a, b) => a + b, 0), name = rows.find((x) => x.user_id === opened).name;
+        busy(button, async () => {
+          await cloud.grade(opened, now.item.id, { points: marks.points, grade, note: marks.note.trim() });
+          toast(`${name}: ${grade}`);
+          sheet.close();
+          load();
+        });
+      }
+    }
+
+    const onClick = (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      const d = button.dataset;
+      if (d.product) {
+        now = list.find((p) => p.item.id === d.product);
+        lastProduct[id] = d.product;
+        for (const b of button.parentElement.children) b.setAttribute('aria-pressed', b === button);
+        rows = null;
+        load();
+      } else if (d.ok) answer(d.ok, true);
+      else if (d.redo) redo(d.redo);
+      else if (d.user) openPupil(d.user);
+      else if ('poster' in d) showQr();
+    };
+    leaf.addEventListener('click', onClick);
+    const wake = () => { if (!document.hidden) load(); };
+    document.addEventListener('visibilitychange', wake);
+    load();
+    return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake); };
+  }
+
+  // ================================================================== Учні ===
+
+  function pupils(leaf) {
+    let members = [];
+    async function load() {
+      try { members = await cloud.members(id); } catch (error) { leaf.innerHTML = `<p class="wait">${esc(explain(error))}</p>`; return; }
+      if (!leaf.isConnected) return;
+      leaf.innerHTML = `
+        <div class="invite"><div>${qr(`${site()}#/k/${group.code}`)}</div><div>
+          <h2>Запросити учнів</h2>
+          <p>Учень наводить камеру на код, входить через Google, і він у класі. Можна і вручну: відкрити сайт і ввести код <b>${spaced(group.code)}</b>.</p>
+          <div class="row"><button type="button" class="go" data-poster>Показати на дошці</button><button type="button" class="alt" data-copy>Скопіювати посилання</button></div></div></div>
+        <h2>${members.length ? plural(members.length, 'учень', 'учні', 'учнів') : 'Поки що нікого'}</h2>
+        <ul class="lines">${members.map((m, i) => `<li class="spread"><span>${esc(m.name)}</span><span class="row"><button type="button" class="text" data-rename="${i}">Перейменувати</button><button type="button" class="text red" data-remove="${i}">Прибрати</button></span></li>`).join('')}</ul>
+        <h2>Клас</h2>
+        <div class="row"><button type="button" class="alt" data-class-name>Змінити назву</button>
+          <button type="button" class="alt" data-archive>${group.archived ? 'Повернути з архіву' : 'В архів'}</button>
+          <button type="button" class="alt red" data-delete>Видалити</button></div>`;
+    }
+    const rename = (title, value, max, save) => {
+      const dialog = openDialog(`<h2>${title}</h2><form id="rename" class="inline"><label for="new-name">Назва<input id="new-name" value="${esc(value)}" maxlength="${max}" minlength="${max === 60 ? 2 : 1}" required></label><button class="go">Зберегти</button></form>`);
+      $('#new-name', dialog).select();
+      $('#rename', dialog).onsubmit = (e) => { e.preventDefault(); busy($('.go', dialog), async () => { await save($('#new-name', dialog).value.trim()); dialog.close(); }); };
+    };
+    leaf.addEventListener('click', async (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      const d = button.dataset;
+      if ('poster' in d) showQr();
+      else if ('copy' in d) navigator.clipboard.writeText(`${site()}#/k/${group.code}`).then(() => toast('Посилання скопійовано'), () => toast(`Код класу ${group.code}`));
+      else if (d.rename) { const m = members[d.rename]; rename('Ім’я учня', m.name, 60, async (name) => { await cloud.renameMember(m.user_id, name); load(); }); }
+      else if (d.remove) {
+        const m = members[d.remove];
+        if (await ask('Прибрати учня?', `${m.name} більше не буде в класі ${group.name}. Зроблене лишиться, і учень зможе повернутися за кодом.`, 'Прибрати')) busy(button, async () => { await cloud.removeMember(m.user_id); load(); });
+      } else if ('className' in d) rename('Назва класу', group.name, 40, async (name) => { await cloud.changeClass(id, { name }); go(`#/klas/${id}/uchni`); });
+      else if ('archive' in d) busy(button, async () => { await cloud.changeClass(id, { archived: !group.archived }); toast(group.archived ? 'Клас повернуто' : 'Клас в архіві, код більше не діє'); go('#/klasy'); });
+      else if ('delete' in d) {
+        if (await ask('Видалити клас?', `Клас ${group.name} і список його учнів зникнуть. Роботи й оцінки учнів у базі лишаться. Якщо клас просто випустився, краще відправити в архів.`, 'Видалити')) busy(button, async () => { await cloud.deleteClass(id); go('#/klasy'); });
+      }
+    });
+    load();
+  }
+
+  // ================================================================ Вироби ===
+
+  function making(leaf) {
+    leaf.innerHTML = `<h2>Що робить клас</h2><p>Увімкнені вироби учні бачать першими. Решта каталогу їм теж доступна.</p>
+      <ul class="lines">${products().filter((p) => !p.own || p.published).map((item) => {
+        const on = group.products.find((p) => p.id === item.id);
+        return `<li class="spread"><label class="switch"><input type="checkbox" data-does="${esc(item.id)}"${on ? ' checked' : ''}><span>${esc(item.title)}<small>${esc(item.summary ? item.summary({ ...item.defaults, ...on?.params }) : item.grade)}</small></span></label>
+          <a class="text" href="#/vyrib/${esc(item.id)}/klas/${id}">${item.sizes.length ? 'Розміри й заготовки' : 'Відкрити'}</a></li>`;
+      }).join('')}</ul>`;
+    leaf.addEventListener('change', (e) => {
+      const pid = e.target.dataset.does;
+      if (!pid) return;
+      busy(e.target, async () => {
+        try { await (e.target.checked ? cloud.openProduct(id, pid) : cloud.closeProduct(id, pid)); } catch (error) { e.target.checked = !e.target.checked; throw error; }
+        toast(e.target.checked ? `${group.name} робить: ${product(pid).title}` : 'Вимкнено');
+      });
+    });
+  }
+
+  return () => stop();
+}
