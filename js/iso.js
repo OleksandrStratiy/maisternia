@@ -39,13 +39,13 @@ const COLOR = {
   oak:   [206, 158, 104], oiledoak: [178, 118, 62],
   // Фетр
   orange: [240, 130, 54], cream: [255, 243, 218], coal: [58, 56, 70], brown: [158, 106, 76],
-  grey: [196, 202, 220], pink: [248, 172, 184], yellow: [252, 200, 66],
+  grey: [196, 202, 220], pink: [248, 172, 184], yellow: [252, 200, 66], red: [222, 66, 56],
 };
 const EDGE = {
   wood: '#7a4c1c', lac: '#744312', slat: '#7a4c1c', block: '#54350f', sand: '#4a2317',
   steel: '#56647b', dark: '#0e182d', bench: '#4f321d', hair: '#2e1d10', ply: '#7a5a2c', white: '#8791a3', glow: '#c9a24a',
   oak: '#5a3412', oiledoak: '#4a270c',
-  orange: '#8a3d0c', cream: '#a08a5c', coal: '#14131c', brown: '#4f2e1c', grey: '#626c88', pink: '#a85566', yellow: '#94690c',
+  orange: '#8a3d0c', cream: '#a08a5c', coal: '#14131c', brown: '#4f2e1c', grey: '#626c88', pink: '#a85566', yellow: '#94690c', red: '#74150f',
 };
 const WOODEN = new Set(['wood', 'lac', 'slat', 'bench', 'ply', 'oak', 'oiledoak']);
 const FONT = `FiraC,'Arial Narrow',sans-serif`;
