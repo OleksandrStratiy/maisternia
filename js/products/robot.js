@@ -10,12 +10,11 @@ import { createScene } from '../iso.js';
 import { cord, knot, fluff, wire, tube, cylinder, twistBit, forstner, brush, fretsaw } from '../draw.js';
 import { sander, handsaw, benchClamp, drillBit, rag } from './tools.js';
 import { box, line, circle, across, along, name, note, plan } from './plan.js';
+import { five } from './shapes.js';
 
 const KERF = 3;          // скільки деревини забирає пропил
 const EYE_DEEP = 5, MOUTH_DEEP = 4;
 const PAINT = { floor: '#19b8af', wall: '#0c7f7a' }, RAW = { floor: '#e2ae69', wall: '#a86f34' };
-
-const five = (v) => Math.max(5, Math.round(v / 5) * 5);
 
 /** Усе, що рахується з розмірів: де свердлити й скільки різати шнура. */
 function marks({ W, B, H, T, A, C }) {

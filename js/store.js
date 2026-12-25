@@ -3,15 +3,17 @@
 // Кожна позначка спершу лягає в пам’ять пристрою, а в базу йде слідом.
 // Тому в майстерні без інтернету все працює, а щойно зв’язок з’явиться, учитель побачить поступ.
 //
-//   works[id]   { at, ok: { крок: [true, …] }, hand: { крок: true }, self: [3, 2, …], call, callAt, dirty }
+//   works[id]   { at, ok: { крок: [true, …] }, hand: { крок: true }, self: [3, 2, …], design, call, callAt, dirty }
+//                 design — вибраний дизайн, якщо виріб має кілька
 //                 call — крок, на якому учень кличе вчителя; callAt — коли база прийняла виклик
 //   reviews[id] { checks: { крок: { ok, at, note } }, points, grade, note }
 
 import { cloud } from './cloud.js';
+import { dressed } from './products/designs.js';
 import { product } from './products/index.js';
 
 const key = (owner) => `maisternia:${owner}`;
-const emptyWork = () => ({ at: '', ok: {}, hand: {}, self: [], call: null, callAt: null, dirty: false });
+const emptyWork = () => ({ at: '', ok: {}, hand: {}, self: [], design: '', call: null, callAt: null, dirty: false });
 const emptyReview = () => ({ checks: {}, points: null, grade: null, note: '' });
 
 let owner = 'guest';
@@ -43,12 +45,14 @@ const tell = () => [...listeners].forEach((listener) => listener());
 
 // ---------------------------------------------------------------- розміри ---
 
-/** Розміри виробу для класу цього учня. Немає класу — типові. */
-export function sizesFor(item) {
+/** Розміри виробу, як їх записав учитель для класу цього учня. Немає класу — типові. */
+export function classSizes(item) {
   const given = cloud.me?.products?.find((p) => p.id === item.id)?.params;
   const sizes = { ...item.defaults, ...given };
   return item.validate?.(sizes) ? { ...item.defaults } : sizes;
 }
+/** Те саме разом із дизайном, який учень вибрав собі. */
+export const sizesFor = (item) => dressed(item, classSizes(item), work(item.id).design);
 
 // ------------------------------------------------------------------ поступ ---
 
@@ -87,8 +91,11 @@ export function change(id, edit, { now = false } = {}) {
 export const callTeacher = (id, step) => change(id, (w) => { w.call = step; w.callAt = null; }, { now: true });
 export const cancelCall = (id) => change(id, (w) => { w.call = null; w.callAt = null; }, { now: true });
 
+/** Вибрати дизайн. Позначки попереднього лишаються: раптом учень до нього повернеться. */
+export const choose = (id, design) => change(id, (w) => Object.assign(w, { design, call: null, callAt: null }), { now: true });
+
 export function restart(id) {
-  change(id, (w) => Object.assign(w, emptyWork()), { now: true });
+  change(id, (w) => Object.assign(w, emptyWork(), { design: w.design }), { now: true });
 }
 
 let timer = 0, sending = false;
@@ -107,7 +114,7 @@ async function push() {
       const rev = w.rev, p = progress(item, sizesFor(item), w, review(id));
       const { call_at: callAt } = await cloud.saveWork({
         product_id: id, step: p.steps[p.index].id, done: p.done, total: p.total,
-        state: { ok: w.ok, hand: w.hand, self: w.self }, call_step: w.call,
+        state: { ok: w.ok, hand: w.hand, self: w.self, ...(w.design && { design: w.design }) }, call_step: w.call,
       });
       if (w.rev === rev) Object.assign(w, { dirty: false, callAt });
     }
@@ -159,6 +166,7 @@ export async function pull() {
       local.ok = union(remote.ok, local.ok);          // тут і там позначали різне: лишаємо все
       local.hand = union(remote.hand, local.hand);
       local.self = local.self?.length ? local.self : remote.self;
+      local.design ||= remote.design;
     }
   }
   takeReviews(reviews);

@@ -2,6 +2,8 @@
 
 import { cloud } from '../cloud.js';
 import * as store from '../store.js';
+import { picture } from '../iso.js';
+import { dressed, designOf } from '../products/designs.js';
 import { product } from '../products/index.js';
 import { Stage } from '../stage.js';
 import { $, esc, flow, icon, toast, ask, busy, explain, plural } from '../ui.js';
@@ -25,11 +27,15 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   let classes = null;        // класи вчителя
   const group = () => classes?.find((c) => c.id === chosenClass);
   const opened = () => group()?.products.find((p) => p.id === item.id);
-  const sizes = () => {
-    if (!cloud.teacher) return store.sizesFor(item);
+  /** Розміри класу, як їх записав учитель. */
+  const given = () => {
+    if (!cloud.teacher) return store.classSizes(item);
     const s = { ...item.defaults, ...opened()?.params };
     return item.validate?.(s) ? { ...item.defaults } : s;
   };
+  /** Те саме з дизайном, який вибрано на цьому пристрої. */
+  const sizes = () => dressed(item, given(), store.work(item.id).design);
+  const undecided = () => Boolean(item.designs) && !designOf(item, sizes());
   if (classId) chosenClass = classId;
   if (!item.looks?.some(([name]) => name === look)) look = item.looks?.[0][0] || '';
 
@@ -38,7 +44,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   root.dataset.tab = tab || 'draw';
   root.innerHTML = `
     <section class="stage">
-      <header><h1>${esc(item.title)}</h1><p>${esc([item.grade, item.material].filter(Boolean).join(', '))}</p></header>
+      <header><h1>${esc(item.title)}</h1><p></p></header>
       <div class="pic"></div>
       ${!tab && item.looks ? `<div class="seg">${item.looks.map(([name, title]) => `<button type="button" data-look="${name}" aria-pressed="${name === look}">${title}</button>`).join('')}</div>` : ''}
     </section>
@@ -51,8 +57,10 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   // ------------------------------------------------------------- малюнок ---
 
   function show(options) {
-    const p = current();
-    if (item.scene) stage.scene(item.scene(tab === 'kroky' ? p.step.id : tab === 'klas' ? 'parts' : look, sizes()), options);
+    const p = current(), s = tab === 'klas' ? given() : sizes(), design = designOf(item, s), all = item.designs && !design;
+    $('.stage header p', root).textContent = [item.grade, design ? `дизайн «${design.title}»` : item.material].filter(Boolean).join(', ');
+    if ($('.seg', root)) $('.seg', root).hidden = Boolean(all);
+    if (item.scene) stage.scene(item.scene(all ? item.cover : tab === 'kroky' ? p.step.id : tab === 'klas' ? 'parts' : look, s), options);
     else {
       const url = tab === 'kroky' ? p.step.photo : item.photo;
       if (url) stage.photo(url, tab === 'kroky' ? p.step.title : item.title);
@@ -67,21 +75,34 @@ export function productPage(root, { bar }, id, tab = '', classId) {
 
   // ----------------------------------------------------------- креслення ---
 
+  /** Вибір дизайну: картка з малюнком на кожен. */
+  const designs = (title) => `<fieldset class="designs"><legend>${title}</legend><div>${item.designs.map((d) => `
+    <label><input type="radio" name="design" id="design-${d.id}" value="${d.id}" data-design${sizes().design === d.id ? ' checked' : ''}>
+      ${picture(d.scene('ready', given()), 260, 240, { notes: 0, alt: '' })}<b>${esc(d.title)}</b><small>${esc(d.facts(given()))}</small></label>`).join('')}</div></fieldset>`;
+
+  const marks = () => `<h3>За що даємо бали</h3>
+      <table><tbody>${item.criteria.map((c) => `<tr><td><b>${esc(c[0])}</b><br>${esc(c[1])}</td><td class="num">до 3 балів</td></tr>`).join('')}</tbody></table>`;
+
   function drawTab() {
-    const p = current(), fresh = !p.done, parts = item.parts(sizes());
+    const whose = group() ? `<p class="mute">Так бачить картку клас ${esc(group().name)}</p>` : '';
+    if (undecided()) { leaf.innerHTML = `${whose}${designs('Вибери дизайн')}<p>${esc(item.about)}</p>${marks()}`; return; }
+
+    const p = current(), fresh = !p.done, parts = item.parts(sizes()), design = designOf(item, sizes()), about = (design || item).about;
     leaf.innerHTML = `
-      ${group() ? `<p class="mute">Так бачить картку клас ${esc(group().name)}</p>` : ''}
-      <h2>${esc(item.lead)}</h2>
-      ${item.about ? `<p>${esc(item.about)}</p>` : ''}
+      ${whose}
+      ${design && !given().design ? designs('Вибери дизайн') : ''}
+      <h2>${esc(design?.title || item.lead)}</h2>
+      ${about ? `<p>${esc(about)}</p>` : ''}
+      ${given().design ? '<p class="mute">Цей дизайн робить увесь клас.</p>' : ''}
       <div class="row"><a class="go" href="#/vyrib/${esc(item.id)}/kroky">${fresh ? 'Почати роботу' : p.done === p.total ? 'Переглянути кроки' : `Продовжити: ${esc(p.step.title.toLowerCase())}`}</a>
         ${cloud.teacher && item.mine ? `<a class="alt" href="#/redaktor/${esc(item.id)}">Редагувати</a>` : ''}</div>
       ${parts.length || item.drawing || item.drawingPhoto ? '<h3>Розміри</h3>' : ''}
       ${item.drawing ? '<div id="drawing"></div>' : item.drawingPhoto ? `<img class="photo" src="${esc(item.drawingPhoto)}" alt="Креслення">` : ''}
       ${parts.length ? partsTable(parts) : ''}
       <div class="cols">${item.kit(sizes()).map(([name, list]) => `<div><h3>${name}</h3><ul class="lines">${list.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>
-      <h3>За що даємо бали</h3>
-      <table><tbody>${item.criteria.map((c) => `<tr><td><b>${esc(c[0])}</b><br>${esc(c[1])}</td><td class="num">до 3 балів</td></tr>`).join('')}</tbody></table>
-      <p><button type="button" class="alt" data-print>Надрукувати картку</button></p>`;
+      ${marks()}
+      <p><button type="button" class="alt" data-print>Надрукувати картку</button></p>
+      ${item.pattern?.(sizes()) ? '<p class="mute">Шаблони в натуральну величину надрукуються на останній сторінці.</p>' : ''}`;
     fitDrawing();
   }
   function fitDrawing() {
@@ -108,6 +129,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   }
 
   function stepsTab() {
+    if (undecided()) { leaf.innerHTML = `${designs('Спершу вибери дизайн')}<p>У кожного дизайну свої кроки.</p>`; return; }
     const p = current(), { step, state } = p, w = store.work(item.id), ticks = w.ok[step.id] || [];
     const locked = step.teacher?.first && !state.approved;
     const previous = p.steps[p.index - 1], next = p.steps[p.index + 1];
@@ -177,36 +199,73 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   // ----------------------------------------------------------- для класу ---
 
   let spare = 1, saving = 0;
+  let draft = null;          // розміри з форми, доки в них є помилка
+  let shares = null;         // скільки учнів робить кожен дизайн, коли вибирають самі: { дизайн: 5, … }
+
+  /** Хто вже вибрав дизайн, того рахуємо, решту ділимо порівну. */
+  async function countDesigns() {
+    const c = group(), n = item.designs.length;
+    const rows = c?.students ? await cloud.board(c.id, item.id).then((board) => board.rows, () => []) : [];
+    const made = item.designs.map((d) => rows.filter((r) => r.state.design === d.id).length);
+    const rest = (c?.students || 12) - made.reduce((a, b) => a + b);
+    shares = Object.fromEntries(item.designs.map((d, i) => [d.id, made[i] + Math.floor((rest + n - 1 - i) / n)]));
+  }
 
   async function classTab() {
     if (!classes) {
       leaf.innerHTML = '<p class="wait">Завантажую класи…</p>';
       try { classes = (await cloud.classes()).filter((c) => !c.archived); } catch (error) { leaf.innerHTML = `<p class="wait">${esc(explain(error))}</p>`; return; }
       if (!group()) chosenClass = classes[0]?.id || null;
-      show();
+      show({ still: true });
     }
-    const s = sizes(), field = (key, title, unit) => `<label for="f-${key}">${title}<span><input id="f-${key}" type="number" inputmode="numeric" min="0" data-size="${key}" value="${key === 'spare' ? spare : s[key]}">${unit}</span></label>`;
+    if (item.designs && !(draft || given()).design && !shares) await countDesigns();
+    const s = draft || given(), each = item.designs && !s.design, titles = (ids) => item.designs.filter((d) => ids.includes(d.id)).map((d) => d.title).join(', ');
+    const field = (kind, key, title, value, unit = '', hint = '') => `<label for="f-${key}">${title}${hint && `<small>${hint}</small>`}<span><input id="f-${key}" type="number" inputmode="numeric" min="0" data-${kind}="${key}" value="${value}">${unit}</span></label>`;
+    const choice = ({ key, title, options }) => `<fieldset><legend>${title}</legend>${options.map(([value, text]) => `<label class="pick"><input type="radio" name="${key}" id="${key}-${value}" value="${value}" data-choice="${key}"${s[key] === value ? ' checked' : ''}><span>${text}</span></label>`).join('')}</fieldset>`;
     leaf.innerHTML = `
       <h2>Для класу</h2>
       ${classes.length ? `<div class="chips">${classes.map((c) => `<button type="button" data-class="${c.id}" aria-pressed="${c.id === chosenClass}">${esc(c.name)}</button>`).join('')}</div>
         <label class="switch"><input type="checkbox" id="does" data-does${opened() ? ' checked' : ''}><span>${esc(group().name)} робить цей виріб<small>Учні побачать його першим на головній</small></span></label>`
         : '<p>Класів ще немає, тому розміри поки що лише для прикладу. <a href="#/klasy">Створити клас</a></p>'}
+      ${item.designs ? choice({ key: 'design', title: 'Дизайн', options: [['', 'Кожен учень вибирає сам'], ...item.designs.map((d) => [d.id, `Усі роблять «${d.title}»`])] }) : ''}
       ${item.sizes.length ? `<h3>Розміри</h3><p>${item.sizesNote} Змініть числа, і в усього класу перерахуються малюнки, креслення й кроки.</p>
-        <div class="form">${item.sizes.map(([key, title]) => field(key, title, 'мм')).join('')}</div><p class="err" id="err" role="alert"></p>
-        ${item.choices.map((c) => `<fieldset><legend>${c.title}</legend>${c.options.map(([value, title]) => `<label class="pick"><input type="radio" name="${c.key}" id="${c.key}-${value}" value="${value}" data-choice="${c.key}"${s[c.key] === value ? ' checked' : ''}><span>${title}</span></label>`).join('')}</fieldset>`).join('')}` : ''}
-      ${item.advice ? `<h2>Заготовки на клас</h2><div class="form">${field('spare', 'Запасних комплектів', '')}</div><div id="blanks"></div>` : ''}
-      <p><button type="button" class="alt" data-print>Надрукувати картку</button></p>`;
+        <div class="form">${item.sizes.filter(([, , only]) => !only || each || only.includes(s.design)).map(([key, title, only]) => field('size', key, title, s[key], 'мм', each ? (only ? titles(only) : 'усі дизайни') : '')).join('')}</div>
+        <p class="err" id="err" role="alert">${draft ? item.validate(draft) : ''}</p>
+        ${item.choices.map(choice).join('')}` : ''}
+      ${item.advice ? `<h2>Заготовки на клас</h2><p>${whom(each)}</p>
+        <div class="form">${each ? item.designs.map((d) => field('share', d.id, d.title, shares[d.id])).join('') : ''}${field('share', 'spare', each ? 'Запас на кожен' : 'Запасних комплектів', spare)}</div><div id="blanks"></div>` : ''}
+      <h3>На папері</h3>
+      <div class="row">${each ? item.designs.map((d) => `<button type="button" class="alt" data-print="${d.id}">Картка «${d.title}»</button>`).join('') : '<button type="button" class="alt" data-print>Надрукувати картку</button>'}</div>`;
     blanks();
   }
 
+  /** На скількох учнів рахуємо заготовки. */
+  function whom(each) {
+    const n = group()?.students, all = n ? `У класі ${esc(group().name)} ${plural(n, 'учень', 'учні', 'учнів')}` : 'Учнів у класі ще немає';
+    if (!each) return n ? `${all}, рахую на всіх.` : `${all}, рахую на 12.`;
+    return `${all}. ${n ? 'Хто вже вибрав дизайн, тих пораховано, решту поділено порівну.' : 'Для прикладу 12 комплектів поділено порівну.'} Змініть числа, якщо треба інакше.`;
+  }
+
   function blanks() {
-    const box = $('#blanks', leaf);
-    if (!box) return;
-    const students = group()?.students || 12, tips = item.advice(sizes(), students, spare);
-    box.innerHTML = `<p>${group()?.students ? `У класі ${esc(group().name)} ${plural(students, 'учень', 'учні', 'учнів')}, рахую на всіх.` : 'Учнів у класі ще немає, рахую на 12.'}</p>
-      ${partsTable(item.parts(sizes()), students + spare)}
-      <p>${flow(tips.summary)}</p>
-      <h3>Підготуйте до уроку</h3><ul class="lines">${tips.prepare.map((t) => `<li>${flow(t)}</li>`).join('')}</ul>`;
+    const box = $('#blanks', leaf), s = given(), each = item.designs && !s.design, said = new Set();
+    if (!box || (each && !shares)) return;
+    const sets = each ? item.designs.map((d) => [{ ...s, design: d.id }, shares[d.id], d.title]).filter(([, n]) => n) : [[s, group()?.students || 12]];
+    box.innerHTML = sets.map(([cfg, n, title]) => {
+      const tips = item.advice(cfg, n, spare), fresh = tips.prepare.filter((t) => !said.has(t) && said.add(t));       // спільні поради кажемо раз
+      return `${title ? `<h3>${title}, ${plural(n + spare, 'комплект', 'комплекти', 'комплектів')}</h3>` : ''}
+        ${partsTable(item.parts(cfg), n + spare)}
+        <p>${flow(tips.summary)}</p>
+        ${title ? '<p><b>Підготуйте до уроку</b></p>' : '<h3>Підготуйте до уроку</h3>'}<ul class="lines">${fresh.map((t) => `<li>${flow(t)}</li>`).join('')}</ul>`;
+    }).join('');
+  }
+
+  /** Перевірити зміни з форми й записати. Є помилка — показуємо її, а в класу лишається те, що було. */
+  function tryOut(next) {
+    const problem = item.validate(next);
+    draft = problem ? next : null;
+    $('#err', leaf).textContent = problem;
+    if (!problem) saveSizes(next);
+    return problem;
   }
 
   /** Записати розміри класу. Перший запис одразу відкриває виріб класові. */
@@ -235,6 +294,12 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     $('#title', leaf).focus({ preventScroll: true });
   }
 
+  let paper = null;          // розміри картки, яку друкуємо кнопкою
+  const print = (design) => {
+    paper = dressed(item, given(), design || store.work(item.id).design);
+    printCard(item, paper);
+  };
+
   const onClick = async (e) => {
     const button = e.target.closest('button');
     if (!button) return;
@@ -250,13 +315,13 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       if (alarm?.key === alarmKey() && alarm.end > Date.now()) return;
       alarm = { key: alarmKey(), end: Date.now() + current().step.timer.seconds * 1000, sound: beeper() };
       clock();
-    } else if ('print' in d) printCard(item, sizes());
+    } else if ('print' in d) print(d.print);
     else if ('wipe' in d) {
       if (await ask('Почати спочатку?', 'Усі позначки й самооцінка за цей виріб зникнуть.', 'Почати спочатку')) {
         store.restart(item.id);
         open(current().steps[0].id);
       }
-    } else if (d.class) { chosenClass = d.class; classTab(); show(); }
+    } else if (d.class) { chosenClass = d.class; draft = shares = null; classTab(); show(); }
   };
 
   /** Позначка на поточному кроці. Запам’ятовуємо й сам крок, щоб після позначки не перескочити на наступний. */
@@ -276,28 +341,35 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     } else if ('self' in d) {
       mark((w) => { w.self[d.self] = Number(value); });
       gate();
-    } else if ('choice' in d) saveSizes({ ...sizes(), [d.choice]: value });
-    else if ('does' in d) {
+    } else if ('design' in d) {
+      store.choose(item.id, value);
+      if (tab === 'kroky') stepsTab(); else drawTab();
+      show();
+      document.getElementById(tab === 'kroky' ? 'title' : e.target.id).focus({ preventScroll: true });
+    } else if ('choice' in d) {
+      tryOut({ ...(draft || given()), [d.choice]: value });
+      if (d.choice === 'design') classTab().then(() => document.getElementById(e.target.id)?.focus({ preventScroll: true }));
+    } else if ('does' in d) {
       const c = group();
       busy(null, async () => {
-        if (checked) { await cloud.openProduct(c.id, item.id, sizes()); c.products.push({ id: item.id, params: sizes() }); toast(`${c.name} тепер робить цей виріб`); }
+        if (checked) { await cloud.openProduct(c.id, item.id, given()); c.products.push({ id: item.id, params: given() }); toast(`${c.name} тепер робить цей виріб`); }
         else { await cloud.closeProduct(c.id, item.id); c.products = c.products.filter((p) => p.id !== item.id); toast(`${c.name} більше не робить цей виріб`); }
       });
     }
   };
 
   const onInput = (e) => {
-    const key = e.target.dataset.size;
-    if (!key) return;
-    if (key === 'spare') { spare = Math.min(50, Math.max(0, Math.round(e.target.value) || 0)); blanks(); return; }
-    const next = { ...sizes() };
-    for (const input of leaf.querySelectorAll('[data-size]')) if (input.dataset.size !== 'spare') next[input.dataset.size] = Math.round(Number(input.value));
-    const problem = item.validate(next);
-    $('#err', leaf).textContent = problem;
-    e.target.setAttribute('aria-invalid', Boolean(problem));
-    if (problem) return;
-    for (const input of leaf.querySelectorAll('[data-size]')) input.removeAttribute('aria-invalid');
-    saveSizes(next);
+    const { size, share } = e.target.dataset;
+    if (share) {
+      const n = Math.min(60, Math.max(0, Math.round(e.target.value) || 0));
+      if (share === 'spare') spare = n; else shares[share] = n;
+      blanks();
+    }
+    if (!size) return;
+    const next = { ...(draft || given()) }, inputs = leaf.querySelectorAll('[data-size]');
+    for (const input of inputs) next[input.dataset.size] = Math.round(Number(input.value));
+    if (tryOut(next)) e.target.setAttribute('aria-invalid', true);
+    else for (const input of inputs) input.removeAttribute('aria-invalid');
   };
 
   root.addEventListener('click', onClick);
@@ -316,7 +388,10 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       watch();
     }, store.work(item.id).call ? 4000 : 30000);
   }
-  const offSync = store.onSync(() => { if (tab === 'kroky') { repaint(); show(); } });
+  const offSync = store.onSync(() => {
+    if (tab === 'kroky') repaint(); else if (!tab && item.designs) drawTab(); else return;
+    show();
+  });
   const onNetwork = () => { if (tab === 'kroky') { repaint(); watch(); } };
   window.addEventListener('online', onNetwork);
   window.addEventListener('offline', onNetwork);
@@ -329,8 +404,10 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     if (waiting && store.work(item.id).callAt && waiting.textContent.startsWith('Надсилаю')) repaint();
   }, 250);
 
-  const onPrint = () => fillSheet(item, sizes());
+  const onPrint = () => fillSheet(item, paper || sizes());
+  const afterPrint = () => { paper = null; };
   window.addEventListener('beforeprint', onPrint);
+  window.addEventListener('afterprint', afterPrint);
   const drawingSize = new ResizeObserver(fitDrawing);
   drawingSize.observe(leaf);
 
@@ -353,6 +430,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
     window.removeEventListener('online', onNetwork);
     window.removeEventListener('offline', onNetwork);
     window.removeEventListener('beforeprint', onPrint);
+    window.removeEventListener('afterprint', afterPrint);
     drawingSize.disconnect();
     stage.destroy();
   };

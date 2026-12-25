@@ -1,6 +1,7 @@
 // Клас на уроці: хто на якому кроці, хто кличе вчителя, учні й вироби класу.
 
 import { cloud } from '../cloud.js';
+import { dressed, designOf } from '../products/designs.js';
 import { product, products } from '../products/index.js';
 import { stepState } from '../store.js';
 import { $, $$, esc, icon, toast, ask, busy, explain, openDialog, plural, ago, spaced } from '../ui.js';
@@ -35,13 +36,13 @@ function stageHead(steps) {
   return stages.length > 1 ? `<div class="grid-head" aria-hidden="true"><span></span><span class="cells">${stages.map((s) => `<small style="flex:${s.n}">${esc(s.name)}</small>`).join('')}</span><span></span></div>` : '';
 }
 
-/** Один учень: клітинка на кожен крок і те, що він робить зараз. */
-export function pupilRow(r, n, item, steps) {
+/** Один учень: клітинка на кожен крок і те, що він робить зараз. design — який дизайн він вибрав. */
+export function pupilRow(r, n, item, steps, design = '') {
   const states = steps.map((s) => stepState(item, s, r.state, r));
   return `<button type="button" class="pupil" data-user="${r.user_id}">
-    <span class="name">${esc(r.name)}</span>
+    <span class="name">${esc(r.name)}${design && `<small>${esc(design)}</small>`}</span>
     <span class="cells">${steps.map((s, i) => `<i class="${r.call_step === s.id ? 'ask' : r.step === s.id && !states[i].ready ? 'now' : states[i].ready ? 'done' : ''}${i && steps[i - 1].stage !== s.stage ? ' gap' : ''}"></i>`).join('')}</span>
-    <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : r.total ? esc(numbered(steps, r.step)) : 'Ще не розпочато'}</span>
+    <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : esc(numbered(steps, r.step)) || 'Ще не розпочато'}</span>
     <span class="seen" data-seen="${n}">${ago(r.seen_ago)}</span></button>`;
 }
 
@@ -91,7 +92,9 @@ export function classPage(root, { go, bar }, id, tab = '') {
     }
     let now = list.find((p) => p.item.id === lastProduct[id]) || list[0];
     let rows = null, stamp = '', loaded = 0, shown = '', opened = null, timer = 0, gone = false;
-    const steps = () => now.item.steps({ ...now.item.defaults, ...now.params });
+    // Дизайн у кожного учня може бути свій, а з ним і кроки
+    const sizesOf = (r) => dressed(now.item, { ...now.item.defaults, ...now.params }, r.state.design);
+    const steps = (r) => now.item.steps(sizesOf(r)), design = (r) => designOf(now.item, sizesOf(r));
 
     leaf.innerHTML = `
       ${list.length > 1 ? `<div class="chips">${list.map((p) => `<button type="button" data-product="${esc(p.item.id)}" aria-pressed="${p === now}">${esc(p.item.title)}</button>`).join('')}</div>` : ''}
@@ -121,19 +124,22 @@ export function classPage(root, { go, bar }, id, tab = '') {
     const since = (seconds) => (seconds == null ? null : seconds + Math.round((Date.now() - loaded) / 1000));
 
     function paint() {
-      const all = steps();
       const key = JSON.stringify([now.item.id, rows.map(({ seen_ago, call_ago, ...r }) => r)]);
       if (key === shown) { $$('[data-seen]', board).forEach((el) => { el.textContent = ago(since(rows[el.dataset.seen].seen_ago)); }); return; }
       shown = key;
 
       const calls = rows.filter((r) => r.call_step).sort((x, y) => y.call_ago - x.call_ago), finished = rows.filter((r) => r.finished).length;
+      // Дизайни різні — етапи не збігаються, тому їх над клітинками не пишемо
+      const made = new Set(rows.map((r) => design(r)?.id)), mixed = now.item.designs && (made.size !== 1 || made.has(undefined));
+      const cells = (r) => (mixed ? steps(r).map((s) => ({ ...s, stage: '' })) : steps(r)), own = (r) => (now.params?.design ? '' : design(r)?.title);
+      const call = (r) => callCard(r, `${own(r) ? `«${own(r)}», ` : ''}${numbered(steps(r), r.call_step)}`, steps(r).find((s) => s.id === r.call_step));
       board.innerHTML = !rows.length
         ? `<div class="empty"><h2>У класі ще нікого</h2><p>Покажіть учням QR-код на дошці. Кожен увійде через Google і одразу з’явиться тут.</p><button type="button" class="go" data-poster>Показати QR-код</button></div>`
         : `
         ${calls.length ? `<h2>${plural(calls.length, 'учень чекає', 'учні чекають', 'учнів чекають')} на вас</h2>
-          <ul class="calls">${calls.map((r) => callCard(r, numbered(all, r.call_step), all.find((s) => s.id === r.call_step))).join('')}</ul>` : ''}
+          <ul class="calls">${calls.map(call).join('')}</ul>` : ''}
         <h2>${plural(rows.length, 'учень', 'учні', 'учнів')}${finished ? `, ${plural(finished, 'завершив', 'завершили', 'завершили')}` : ''}</h2>
-        <div class="grid">${stageHead(all)}${rows.map((r, n) => pupilRow({ ...r, seen_ago: since(r.seen_ago) }, n, now.item, all)).join('')}</div>`;
+        <div class="grid">${stageHead(cells(rows[0]))}${rows.map((r, n) => pupilRow({ ...r, seen_ago: since(r.seen_ago) }, n, now.item, cells(r), own(r))).join('')}</div>`;
       if (opened && $('dialog')) fillPupil();
     }
 
@@ -185,11 +191,11 @@ export function classPage(root, { go, bar }, id, tab = '') {
       const box = sheet && $('#pupil', sheet), r = rows.find((x) => x.user_id === opened);
       if (!box || !r) return;
       if (box.contains(document.activeElement) && document.activeElement.id === 'note') return;    // не збиваємо, поки пишуть
-      const all = steps(), self = r.state.self || [], at = all.findIndex((s) => s.id === r.step);
+      const all = steps(r), self = r.state.self || [], at = all.findIndex((s) => s.id === r.step), title = design(r)?.title;
       const sum = marks.points.reduce((a, b) => a + (b || 0), 0), full = now.item.criteria.every((_, i) => marks.points[i]);
       box.innerHTML = `
         <h2>${esc(r.name)}</h2>
-        <p>${r.total ? `Крок ${at + 1} з ${all.length}: ${esc(all[at]?.title || '')}. Останні зміни: ${ago(since(r.seen_ago))}${r.seen_ago >= 60 ? ' тому' : ''}.` : 'Цей виріб ще не розпочато.'}</p>
+        <p>${title ? `Дизайн «${esc(title)}». ` : ''}${at >= 0 ? `Крок ${at + 1} з ${all.length}: ${esc(all[at].title)}. Останні зміни: ${ago(since(r.seen_ago))}${r.seen_ago >= 60 ? ' тому' : ''}.` : 'Цей виріб ще не розпочато.'}</p>
         ${r.call_step ? `<div class="check calling">${icon('hand')}<p><b>Чекає на перевірку</b>${esc(all.find((s) => s.id === r.call_step)?.teacher?.text || '')}</p>
           <button type="button" class="go" data-ok="${r.user_id}">Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div>` : ''}
         <div class="cols"><div>

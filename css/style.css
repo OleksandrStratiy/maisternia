@@ -220,6 +220,18 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .photo { display: block; max-width: 100%; border-radius: 10px; margin: 12px 0; }
 #drawing svg { display: block; max-width: 100%; margin: 14px 0 6px; }
 
+.designs { margin-bottom: 26px; }
+.designs legend { padding-bottom: 12px; font: 700 26px/1.1 FiraC, sans-serif; }
+.designs > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.designs label { position: relative; display: block; line-height: 1.25; cursor: pointer; }
+.designs svg { display: block; width: 100%; height: auto; margin-bottom: 8px; border-radius: 12px; background: var(--field); }
+.designs b, .designs small { display: block; }
+.designs small { margin-top: 2px; }
+.designs input { appearance: none; position: absolute; left: 8px; top: 8px; width: 26px; height: 26px; margin: 0; border: 2px solid #fff; border-radius: 50%; background: rgb(255 255 255 / .25); cursor: inherit; }
+.designs input:checked { border-width: 8px; background: var(--field); }
+.designs label:has(:checked) svg { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink); }
+.designs label:has(:focus-visible) svg { outline: 3px solid var(--cut); outline-offset: 6px; }
+
 .tabs { display: flex; background: var(--paper); border-bottom: 2px solid var(--line); margin-bottom: 24px; }
 .tabs a { flex: 1; display: grid; place-items: center; height: 54px; padding-top: 4px; margin-bottom: -2px; border-bottom: 4px solid transparent; color: var(--mute); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .tabs a[aria-current] { color: var(--ink); border-color: var(--ink); }
@@ -289,6 +301,7 @@ th:last-child, td:last-child { padding-right: 0; }
 
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 18px; margin: 16px 0; }
 .form label { font-weight: 500; }
+.form small { display: block; }
 .form span { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: var(--mute); }
 .form input { max-width: 120px; font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
 .form input, .wide-label input, .wide-label textarea, .inline input { width: 100%; min-height: 50px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: none; color: var(--ink); }
@@ -332,6 +345,7 @@ textarea { resize: vertical; line-height: 1.45; }
 .grid-head small { text-align: center; line-height: 1.15; padding: 0 3px 6px; hyphens: auto; }
 .pupil { width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
 .pupil .name { font-weight: 700; }
+.pupil .name small { display: block; }
 .cells { display: flex; gap: 3px; }
 .cells i { flex: 1; height: 26px; border-radius: 4px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
 .cells i.done { background: var(--field); box-shadow: none; }

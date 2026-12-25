@@ -2,14 +2,16 @@
 //
 // Щоб додати ще один вбудований виріб із кресленими малюнками, зробіть файл
 // за зразком robot.js, shkatulka.js або lampa.js і допишіть його в список builtIn.
+// Одна річ у кількох дизайнах — за зразком servetnytsia/index.js.
 
 import { cloud } from '../cloud.js';
 import { customProduct } from './custom.js';
 import lampa from './lampa.js';
 import robot from './robot.js';
+import servetnytsia from './servetnytsia/index.js';
 import shkatulka from './shkatulka.js';
 
-const builtIn = [robot, shkatulka, lampa];
+const builtIn = [robot, servetnytsia, shkatulka, lampa];
 const CACHE = 'maisternia:products';
 
 let own = [];

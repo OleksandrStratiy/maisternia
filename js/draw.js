@@ -26,8 +26,8 @@ function smooth(points) {
   return d;
 }
 
-/** Провід: ті самі криві, що й шнур, але гладенький. */
-export const WIRE = { line: '#3c4a66', fill: '#f3f6fb' };
+/** Провід і гілка: ті самі криві, що й шнур, але гладенькі. */
+export const WIRE = { line: '#3c4a66', fill: '#f3f6fb' }, BARK = { line: '#24110a', fill: '#5f3422' };
 
 /** Шнур через точки path завтовшки d, look — його кольори. */
 export const cord = (path, d, look = CORD) => ({ at, k, print }) => {
@@ -107,15 +107,35 @@ export const twistBit = ([x, y, z], high, r) => (tools) => {
 export const forstner = ([x, y, z], high, r) => (tools) =>
   cylinder([x, y], z, z + r * .62, r, STEEL)(tools) + cylinder([x, y], z + r * .62, z + high, Math.min(5, r * .42), STEEL)(tools);
 
+/** Інструмент стоїть кінчиком у точці p, ручка йде в напрямку dir. q(t, side) — точка на відстані t від кінчика й side від осі. */
+const held = (p, dir, { at, k }) => (t, side = 0) => {
+  const a = at(p), b = at(p.map((v, i) => v + dir[i])), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  return [a[0] + u[0] * t * k - u[1] * side * k, a[1] + u[1] * t * k + u[0] * side * k];
+};
+const shape = (list, fill, line) => `<path d="M${list.map(xy).join('L')}Z" fill="${fill}" stroke="${line}" stroke-width="1" stroke-linejoin="round"/>`;
+
 /** Пензель: щетина в точці p, ручка йде вгору в напрямку [dx, dy, dz]. */
-export const brush = (p, dir, color) => ({ at, k, print }) => {
-  const q = (t, side = 0) => { const a = at(p), b = at([p[0] + dir[0], p[1] + dir[1], p[2] + dir[2]]), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; return [a[0] + u[0] * t * k - u[1] * side * k, a[1] + u[1] * t * k + u[0] * side * k]; };
-  const shape = (list, fill, line) => `<path d="M${list.map(xy).join('L')}Z" fill="${fill}" stroke="${line}" stroke-width="1" stroke-linejoin="round"/>`;
-  const ink = print ? '#000' : '#0e182d';
+export const brush = (p, dir, color) => (tools) => {
+  const q = held(p, dir, tools), { print } = tools, ink = print ? '#000' : '#0e182d';
   return shape([q(20, 2.6), q(26, 2.4), q(96, 3.4), q(126, 1.4), q(126, -1.4), q(96, -3.4), q(26, -2.4), q(20, -2.6)], print ? '#999' : '#b4452f', ink)
     + shape([q(12, 3.6), q(24, 3), q(24, -3), q(12, -3.6)], print ? '#ddd' : '#dfe5ee', print ? '#000' : STEEL[3])
     + shape([q(0), q(5, 3.4), q(12.5, 3.8), q(12.5, -3.8), q(5, -3.4)], print ? '#555' : '#5f412b', ink)
     + shape([q(-.6), q(4.4, 3), q(6.4, 2.6), q(6.4, -2.6), q(4.4, -3)], print ? '#ccc' : color, print ? '#000' : color);
+};
+
+/** Олівець вістрям у точці p, похилений праворуч. */
+export const stick = (p) => (tools) => {
+  const q = held(p, [.62, -.2, .9], tools), ink = tools.print ? '#000' : '#22304a', fill = (color) => (tools.print ? '#ddd' : color);
+  return shape([q(0), q(14, 3.4), q(14, -3.4)], fill('#f3d9ae'), ink) + shape([q(14, 3.4), q(92, 3.4), q(92, -3.4), q(14, -3.4)], fill('#d3281f'), ink) + shape([q(0), q(4.4, 1.1), q(4.4, -1.1)], ink, ink);
+};
+
+/** Випалювач: розжарена дротина в точці p, пробкова ручка, провід. */
+export const burner = (p, dir) => (tools) => {
+  const q = held(p, dir, tools), { k, print } = tools, ink = print ? '#000' : '#3b2208', wire = [q(108), q(150, 6), q(190, 34), q(196, 80)];
+  const line = (points, color, width) => `<path d="${smooth(points)}" fill="none" stroke="${color}" stroke-width="${f1(width)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return line(wire, print ? '#000' : '#0e182d', Math.max(4 * k, 2.6)) + line([q(20, 3), q(7, 2.2), q(0), q(7, -2.2), q(20, -3)], print ? '#000' : '#ff9a3d', Math.max(1.5 * k, 1.6))
+    + shape([q(17, 4.4), q(34, 5), q(34, -5), q(17, -4.4)], print ? '#ddd' : STEEL[1], print ? '#000' : STEEL[3])
+    + shape([q(34, 6), q(40, 8.4), q(98, 8), q(109, 5), q(109, -5), q(98, -8), q(40, -8.4), q(34, -6)], print ? '#bbb' : '#cf9a5c', ink);
 };
 
 /** Лобзик: пилка стоїть у точці (x, y), рама огинає фанеру ззаду. */

@@ -7,8 +7,8 @@ export const $$ = (selector, root = document) => [...root.querySelectorAll(selec
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Те саме для речень: число не відривається від «мм» на кінці рядка. */
-export const flow = (value) => esc(value).replace(/(\d) (?=(?:мм|см|хвилин)(?!\p{L}))/gu, '$1&nbsp;');
+/** Те саме для речень: число не відривається від «мм» на кінці рядка, а «150 × 60» не ламається посередині. */
+export const flow = (value) => esc(value).replace(/(\d) (?=(?:мм|см|хвилин)(?!\p{L}))/gu, '$1&nbsp;').replace(/(\d) × (?=\d)/g, '$1&nbsp;×&nbsp;');
 
 /** plural(3, 'учень', 'учні', 'учнів') → «3 учні» */
 export function plural(n, one, few, many) {

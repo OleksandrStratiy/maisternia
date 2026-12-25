@@ -2,6 +2,7 @@
 
 import { cloud } from '../cloud.js';
 import * as store from '../store.js';
+import { designOf } from '../products/designs.js';
 import { products } from '../products/index.js';
 import { Stage } from '../stage.js';
 import { $, esc, icon } from '../ui.js';
@@ -34,7 +35,7 @@ export function home(root, { go, render }) {
   } else if (current) {
     const p = state(current), fresh = p.done === 0, ready = p.done === p.total;
     const { grade, note } = store.review(current.id);
-    const about = fresh ? current.about || 'Виріб твого класу' : !ready ? `Крок ${p.index + 1} з ${p.total}: ${p.steps[p.index].title}`
+    const about = fresh ? (designOf(current, store.sizesFor(current)) || current).about || 'Виріб твого класу' : !ready ? `Крок ${p.index + 1} з ${p.total}: ${p.steps[p.index].title}`
       : grade ? `Оцінка ${grade}${note ? `. ${note}` : ''}` : guest ? 'Усі кроки зроблено.' : 'Усі кроки зроблено. Покажи виріб учителю, він поставить оцінку.';
     hero = `<section class="hero"><div class="hero-text">
         ${cloud.me?.class ? `<p class="kicker">${esc(cloud.me.name || '')}, ${esc(cloud.me.class.name)}</p>` : ''}

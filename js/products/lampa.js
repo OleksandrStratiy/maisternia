@@ -9,7 +9,8 @@
 
 import { createScene, hull } from '../iso.js';
 import { cord, cylinder, brush, STEEL, WIRE } from '../draw.js';
-import { sander, handsaw, benchClamp, drillBit, rag } from './tools.js';
+import { sander, handsaw, benchClamp, drillBit, rag, screw } from './tools.js';
+import { five, rad, dot, nearest, arc, disc, rect, between, put } from './shapes.js';
 import { contour, line, circle, across, along, name, note, plan } from './plan.js';
 import { plural } from '../ui.js';
 
@@ -17,11 +18,6 @@ const KERF = 3;                  // скільки деревини забира
 const HOLE = 6.5, PLUG = 20;     // отвір під болт М6 і під штекер USB
 const TAIL = 128, EAR = 138;     // куди дивляться хвіст і вушка, градуси від напряму вперед
 const GLUE = '#fff', EDGE = 'rgba(96,56,18,.5)';
-
-const five = (v) => Math.max(5, Math.round(v / 5) * 5);
-const rad = (deg) => deg * Math.PI / 180;
-const dot = (v) => String(v).replace('.', ',');
-const nearest = (list, least) => list.find((v) => v >= least) || list.at(-1);
 
 /** Усе, що рахується з розмірів. */
 function marks({ K, P, F, G, T, S, N }) {
@@ -44,21 +40,8 @@ function marks({ K, P, F, G, T, S, N }) {
 // ----------------------------------------------------------------- обриси ---
 // Точка (0, 0) кожної деталі — отвір під болт або шуруп.
 
-const arc = (x, y, r, from, to, n = 9) => Array.from({ length: n + 1 }, (_, i) => {
-  const t = rad(from + (to - from) * i / n);
-  return [x + r * Math.cos(t), y + r * Math.sin(t)];
-});
-const disc = (x, y, r, n = 22) => arc(x, y, r, 0, 360 * (1 - 1 / n), n - 1);
-const rect = (w, h) => [[0, 0], [w, 0], [w, h], [0, h]];
 /** Смужка вздовж u: біля болта півколо радіусом r, на іншому кінці півколо радіусом tip або рівний зріз. */
 const strip = (long, r, tip, n) => [...arc(0, 0, r, 90, 270, n), ...(tip ? arc(long - r - tip, 0, tip, -90, 90, n) : [[long - r, -r], [long - r, r]])];
-/** Точка на відрізку від a до b, t від 0 до 1. */
-const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-/** Поворот на turn градусів і зсув у точку pin. */
-const put = (shape, [x, y], turn = 0) => {
-  const c = Math.cos(rad(turn)), s = Math.sin(rad(turn));
-  return shape.map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]);
-};
 
 /** n — скільки відрізків у півколі: на кресленні більше, ніж на малюнку. */
 function shapes(cfg, n = 11) {
@@ -122,8 +105,6 @@ function scene(name, cfg) {
     at[face] = item.b[face];
     item.notes.push({ face, at, lines: [].concat(text), size, width: (item.b[0] - item.a[0]) * share });
   };
-  const screw = (id, [x, y], z, long) => s.add(id, [x - 4, y - 4, z], [x + 4, y + 4, z + long], 0, { framed: true, draw: (tools) =>
-    [cylinder([x, y], z, z + long - 2, 1.8, STEEL), cylinder([x, y], z + long - 2, z + long, 3.8, STEEL)].map((part) => part(tools)).join('') });
 
   /** Лапи, тулуб, хвіст і шия шарами. spread — відстань між шарами. */
   function dog({ spread = 0, ...pose } = {}) {
@@ -343,7 +324,7 @@ function scene(name, cfg) {
       lay('back', rect(x[1] - x[0], m.inner), [x[0], -m.inner / 2], 0, S, ply(), { holes: [] }).holes.push(
         { at: [mid, m.inner / 2 - m.port], r: PLUG / 2, depth: T }, ...screws.map((at) => ({ at: [at, 0], r: 2.4, depth: T })));
       screws.forEach((at, i) => {
-        screw(`screw${i}`, [at, 0], top + 10 + i * 16, m.neckScrew);
+        screw(s, `screw${i}`, [at, 0], top + 10 + i * 16, m.neckScrew);
         arrows.push({ path: [[at + 9, -9, top + m.neckScrew + 6 + i * 16], [at + 9, -9, top + 10 + i * 16]], width: 2.4 });
       });
       s.label([mid, m.inner / 2 - m.port, top], [-2.6, 3], `отвір ${PLUG} мм|під штекер`);
@@ -437,7 +418,7 @@ function scene(name, cfg) {
     // -------------------------------------------------------------- складання ---
 
     axles() {
-      const d = dog({ spread: 32 }), on = (point, pin, turn, y) => put([point], pin, turn)[0].toSpliced(1, 0, y);
+      const d = dog({ spread: 32 }), on = (point, pin, turn, y) => { const [u, v] = put([point], pin, turn)[0]; return [u, y, v]; };
       head(d.pin1, d.up);
       s.label([d.pin1[0], d.near + 14, d.pin1[1]], [-1.4, 5.4], 'шайба|й баранчик');
       s.label(on([P * .5, 0], d.pin1, d.front - 90, d.near), [2.4, 2.2], 'лапа зовні');

@@ -1,6 +1,7 @@
 // Картка на папері: A4, з квадратиками для позначок.
 
 import { picture } from '../iso.js';
+import { designOf } from '../products/designs.js';
 import { $, esc, flow } from '../ui.js';
 
 export const partsTable = (parts, sets = 1) => {
@@ -11,14 +12,15 @@ export const partsTable = (parts, sets = 1) => {
 
 export function fillSheet(item, sizes) {
   const steps = item.steps(sizes).filter((s) => !s.rating), parts = item.parts(sizes);
+  const design = designOf(item, sizes), about = design?.about || item.about, pattern = item.pattern?.(sizes);
   const image = (step, w, h) => (item.scene ? picture(item.scene(step.id, sizes), w, h, { size: 11, print: true })
     : step.photo ? `<img src="${esc(step.photo)}" alt="">` : '');
   const box = (text) => `<span class="bx">${esc(text)}</span>`;
 
   $('#paper').innerHTML = `
-    <h1>${esc(item.title)}</h1>
+    <h1>${esc(item.title)}${design ? ` «${esc(design.title)}»` : ''}</h1>
     <div class="id"><span>Учень</span><span>Клас</span></div>
-    ${item.about ? `<p>${esc(item.about)}</p>` : ''}
+    ${about ? `<p>${esc(about)}</p>` : ''}
     ${item.scene ? `<div class="top"><div>${picture(item.scene('parts', sizes), 290, 290, { size: 13, print: true })}${partsTable(parts)}</div>${item.drawing(sizes, 380)}</div>`
       : `${item.drawingPhoto || item.photo ? `<div class="top photo"><img src="${esc(item.drawingPhoto || item.photo)}" alt=""></div>` : ''}${parts.length ? partsTable(parts) : ''}`}
     <div class="two">${item.kit(sizes).map(([name, list]) => `<div><h2>${name}</h2><ul>${list.map((i) => `<li>${box(i)}</li>`).join('')}</ul></div>`).join('')}</div>
@@ -31,7 +33,8 @@ export function fillSheet(item, sizes) {
         ${step.pause ? `<p><b>Пауза.</b> ${esc(step.pause)}</p>` : ''}
       </div></div>`).join('')}</div>
     <div class="score"><h2>За що даємо бали</h2>
-    <table><tbody>${item.criteria.map((c) => `<tr><td><b>${esc(c[0])}</b></td><td>${esc(c[1])}</td><td class="num">___ з 3</td></tr>`).join('')}</tbody></table></div>`;
+    <table><tbody>${item.criteria.map((c) => `<tr><td><b>${esc(c[0])}</b></td><td>${esc(c[1])}</td><td class="num">___ з 3</td></tr>`).join('')}</tbody></table></div>
+    ${pattern ? `<div class="pattern"><h2>Шаблони в натуральну величину</h2><p>Друкуйте в масштабі 100 % і лише з одного боку аркуша. Перевірте лінійкою позначку 100 мм.</p>${pattern.join('')}</div>` : ''}`;
 }
 
 export async function printCard(item, sizes) {

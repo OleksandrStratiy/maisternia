@@ -45,11 +45,26 @@ export function drillBit(s, [x, y, z], r) {
   s.arrows.push({ path: [[x + 40, y, z + 64], [x + 40, y, z + 18]] });
 }
 
-/** Зібгана ганчірка на висоті z, to — край деталі, на якій вона лежить. */
-export function rag(s, x, z, to) {
+/** Шуруп вістрям у точці (x, y) на висоті z, а з up вістрям догори, головкою на цій висоті. */
+export function screw(s, id, [x, y], z, long, up = false) {
+  const head = up ? z : z + long - 2, from = up ? z + 2 : z;
+  const parts = [cylinder([x, y], from, from + long - 2, 1.8, STEEL), cylinder([x, y], head, head + 2, 3.8, STEEL)];
+  if (up) parts.reverse();
+  s.add(id, [x - 4, y - 4, z], [x + 4, y + 4, z + long], 0, { framed: true, draw: (tools) => parts.map((part) => part(tools)).join('') });
+}
+
+/** Губки лещат тримають деталь завтовшки to - from, між ними й деталлю дощечки. top — висота губок. */
+export function vise(s, x0, x1, from, to, top) {
+  [[from - 5, from, 'near'], [to, to + 5, 'far']].forEach(([a, b, id]) => s.add(`pad-${id}`, [x0 + 4, a, -14], [x1 - 4, b, top + 4], 0, { mat: 'block' }));
+  s.add('jaw-near', [x0, from - 23, -14], [x1, from - 5, top], 0, { mat: 'steel' });
+  s.add('jaw-far', [x0, to + 5, -14], [x1, to + 23, top], 0, { mat: 'steel' });
+}
+
+/** Зібгана ганчірка на висоті z, to — край деталі, на якій вона лежить, y — де її дальній край. */
+export function rag(s, x, z, to, y = 0) {
   const edge = [[-26, 2, 1], [-18, 32, 1], [-2, 36, 2], [10, 38, 0], [26, 24, 3], [22, 4, 2], [8, 0, 14], [-6, 4, 19], [-20, 8, 11]], fold = [[-14, 12, 12], [-2, 24, 6], [14, 20, 7]];
-  s.add('rag', [x - 24, 2, z + .1], [x + 26, to, z + 18], 0, { draw: ({ at, polygon, stroke, print }) => {
-    const put = (list) => list.map(([a, b, c]) => at([x + a, b, z + c])), line = print ? '#000' : '#5d6c86';
+  s.add('rag', [x - 24, y + 2, z + .1], [x + 26, to, z + 18], 0, { draw: ({ at, polygon, stroke, print }) => {
+    const put = (list) => list.map(([a, b, c]) => at([x + a, y + b, z + c])), line = print ? '#000' : '#5d6c86';
     return `<path d="${polygon(put(edge))}" fill="${print ? '#eee' : '#e9eef7'}" stroke="${line}" stroke-width="1.2" stroke-linejoin="round"/>` + stroke(put(fold), print ? '#666' : '#8b99b2', 1.4);
   } });
 }

@@ -43,7 +43,8 @@ export function tile(item) {
 
 /** Заставка: деталі на очах складаються у виріб. Повертає функцію, що її зупиняє. */
 export function playIntro(stage, item) {
-  const frames = item.intro || item.looks.map(([look]) => look), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const undecided = item.designs && !store.sizesFor(item).design;      // дизайн не вибрано: показуємо всі разом
+  const frames = undecided ? [item.cover] : item.intro || item.looks.map(([look]) => look), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const show = (name, i) => {
     const scene = item.scene(name, store.sizesFor(item));
     if (i) scene.dims = [];                       // розміри потрібні лише на першому малюнку
