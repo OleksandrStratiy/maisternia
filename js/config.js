@@ -8,5 +8,5 @@
 // доступу в базі (supabase/setup.sql). А ключ sb_secret_ обходить ці правила,
 // тому йому тут не місце.
 
-export const SUPABASE_URL = '';
-export const SUPABASE_KEY = '';
+export const SUPABASE_URL = 'https://muzepsbvmygfpgjvvjuv.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_L0FH66wtIzlijpONAJdzAQ_AsjJpG5k';
