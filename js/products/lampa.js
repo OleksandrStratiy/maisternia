@@ -437,13 +437,12 @@ function scene(name, cfg) {
     // -------------------------------------------------------------- складання ---
 
     axles() {
-      const d = dog({ spread: 32 }), y = (n) => N / 2 + n * T + n * 32, [x, z] = d.pin1;
+      const d = dog({ spread: 32 }), on = (point, pin, turn, y) => put([point], pin, turn)[0].toSpliced(1, 0, y);
       head(d.pin1, d.up);
-      s.label([x, d.near + 14, z], [-1.4, 3.8], 'шайба|й баранчик');
-      s.label(put([[P * .5, 0]], d.pin1, d.front - 90)[0].toSpliced(1, 0, y(2)), [2.4, 2.2], 'лапа');
-      s.label(put([[L * .5, -R * .6]], d.pin0, d.tilt)[0].toSpliced(1, 0, y(1)), [-3.6, 4.6], 'бік|тулуба');
-      s.label(put([[m.tail * .6, 0]], d.pin0, TAIL)[0].toSpliced(1, 0, N / 2), [1.8, -1.2], 'хвіст між боками');
-      s.label([d.pin0[0], y(1) + 14, d.pin0[1]], [-1.6, -3.6], `болт М6 × ${m.bolt}`);
+      s.label([d.pin1[0], d.near + 14, d.pin1[1]], [-1.4, 5.4], 'шайба|й баранчик');
+      s.label(on([P * .5, 0], d.pin1, d.front - 90, d.near), [2.4, 2.2], 'лапа зовні');
+      s.label(on([m.tail * .6, 0], d.pin0, TAIL, N / 2), [1.8, -1.2], 'хвіст між боками');
+      s.label([d.pin0[0], N / 2 + T + 46, d.pin0[1]], [-1.6, -3.6], `болт М6 × ${m.bolt}`);
       s.pad = [1.4, 1.2, 2.6, 2.8];
       s.alt = 'Шари розсунуто вздовж двох болтів: баранчик, шайба, лапа, бік тулуба, шия або хвіст, другий бік, лапа';
     },
