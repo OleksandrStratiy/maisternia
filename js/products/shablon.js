@@ -32,7 +32,15 @@ export function sized(art, size) {
 }
 
 /** Точка всередині віконця, де свердлять отвір під пилку. */
-export const inside = (cut) => { const [u0, u1, v0, v1] = bounds(cut); return [(u0 + u1) / 2, (v0 + v1) / 2]; };
+export const inside = (cut) => {
+  const [u0, u1, v0, v1] = bounds(cut), mid = [(u0 + u1) / 2, (v0 + v1) / 2], edges = cut.map((p, i) => [p, cut[(i + 1) % cut.length]]);
+  const within = ([u, v]) => edges.filter(([a, b]) => (a[1] > v) !== (b[1] > v) && u < a[0] + (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1])).length % 2 === 1;
+  if (within(mid)) return mid;
+  // Середина поза віконцем, як у місяця: шукаємо точку, найдальшу від країв
+  const gap = ([u, v]) => Math.min(...edges.map(([[a, b], [c, d]]) => { const L = (c - a) ** 2 + (d - b) ** 2 || 1, t = Math.max(0, Math.min(1, ((u - a) * (c - a) + (v - b) * (d - b)) / L)); return Math.hypot(u - a - t * (c - a), v - b - t * (d - b)); }));
+  const grid = Array.from({ length: 625 }, (_, i) => [u0 + (u1 - u0) * (i % 25 + .5) / 25, v0 + (v1 - v0) * (Math.floor(i / 25) + .5) / 25]).filter(within);
+  return grid.reduce((best, p) => (gap(p) > gap(best) ? p : best), grid[0] || mid);
+};
 
 /** Куди потрапляє точка обрису: деталь лежить на столі або стоїть. */
 export const lying = (x, y) => ([u, v]) => [x + u, y - v];
