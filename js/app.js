@@ -21,7 +21,7 @@ const ROUTES = [
   { path: /^$/, page: (...args) => front()(...args) },
   { path: /^vhid$/, page: enter },
   { path: /^rol$/, page: role },
-  { path: /^vyroby$/, page: home },
+  { path: /^vyroby(?:\/([\w-]+))?$/, page: home },
   { path: /^vyrib\/([\w-]+)(?:\/(kroky|klas))?(?:\/([\w-]+))?$/, page: productPage },
   { path: /^k\/(\d{6})$/, page: join },
   { path: /^klasy$/, page: classList, teacher: true },

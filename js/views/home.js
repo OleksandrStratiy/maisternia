@@ -4,14 +4,34 @@ import { cloud } from '../cloud.js';
 import * as store from '../store.js';
 import { designOf } from '../products/designs.js';
 import { products } from '../products/index.js';
+import { technologies, technology, madeWith, sections, suits, techIcon } from '../products/technologies.js';
 import { Stage } from '../stage.js';
-import { $, esc, icon } from '../ui.js';
+import { $, esc, icon, plural } from '../ui.js';
 import { joinForm, bindJoin } from './join.js';
 import { state, stepBar, tile, playIntro } from './cards.js';
 
 const picBox = '<div class="hero-pic"></div>';
+let year = 0;                // для якого класу показуємо вироби, 0 — для всіх
 
-export function home(root, { go, render }) {
+/** Каталог: перемикачі, а під ними розділи за технологіями або одна вибрана. */
+function catalogue(list, tech) {
+  const fits = list.filter((item) => suits(item, year)), years = [5, 6, 7, 8, 9];
+  const add = cloud.teacher ? `<ul class="tiles"><li class="tile add"><a href="#/redaktor">${icon('plus')}<span>Додати свій виріб: фото кроків, перевірки, критерії</span></a></li></ul>` : '';
+  const none = `<p class="wait">Для ${year} класу тут виробів немає. <button type="button" class="text" data-year="0">Показати для всіх класів</button></p>`;
+  const group = ([t, items]) => `<section class="craft"><header><h2>${techIcon(t)}${t.id ? `<a href="#/vyroby/${t.id}">${t.title}</a>` : t.title}</h2><p class="mute">${t.about}</p></header>
+      <ul class="tiles small">${items.map(tile).join('')}</ul></section>`;
+  const found = tech && madeWith(fits, tech.id), counted = technologies.filter((t) => madeWith(list, t.id).length);
+  return `<nav class="crafts-nav" aria-label="Технології">
+        <a href="#/vyroby"${tech ? '' : ' aria-current="page"'}>Усі</a>
+        ${counted.map((t) => `<a href="#/vyroby/${t.id}"${t === tech ? ' aria-current="page"' : ''}>${techIcon(t)}${t.title}</a>`).join('')}
+      </nav>
+      <div class="chips years" role="group" aria-label="Клас"><span>Клас</span>${[0, ...years].map((y) => `<button type="button" data-year="${y}" aria-pressed="${y === year}">${y || 'усі'}</button>`).join('')}</div>
+      ${tech ? (found.length ? `<ul class="tiles small">${found.map(tile).join('')}</ul>` : none) : fits.length ? sections(fits).map(group).join('') : none}
+      ${add}`;
+}
+
+export function home(root, { go, render }, techId) {
+  const tech = technology(techId);
   const assigned = (cloud.me?.products || []).map((p) => p.id);
   const rank = (item) => (assigned.includes(item.id) ? assigned.indexOf(item.id) : 99);
   const list = products().filter((p) => !p.own || p.published || p.mine).sort((a, b) => rank(a) - rank(b));
@@ -23,7 +43,9 @@ export function home(root, { go, render }) {
     || list.find((i) => assigned.includes(i.id)));
 
   let hero;
-  if (cloud.teacher) {
+  if (tech) {
+    hero = `<section class="hero slim"><div class="hero-text"><h1>${tech.title}</h1><p>${tech.about}. ${plural(madeWith(list, tech.id).length, 'виріб', 'вироби', 'виробів')}.</p></div></section>`;
+  } else if (cloud.teacher) {
     hero = `<section class="hero slim"><div class="hero-text"><h1>Вироби</h1></div>
       <a class="go light" href="#/redaktor">${icon('plus')}Додати виріб</a></section>`;
   } else if (cloud.user && cloud.setup) {
@@ -54,11 +76,19 @@ export function home(root, { go, render }) {
 
   root.innerHTML = `${hero}
     <section class="band">
-      ${cloud.teacher || (guest && !current) ? '' : '<h2>Усі вироби</h2>'}
-      <ul class="tiles">${list.map(tile).join('')}
-        ${cloud.teacher ? `<li class="tile add"><a href="#/redaktor">${icon('plus')}<span>Додати свій виріб: фото кроків, перевірки, критерії</span></a></li>` : ''}
-      </ul>
+      ${tech || cloud.teacher || (guest && !current) ? '' : '<h2>Усі вироби</h2>'}
+      <div id="catalogue">${catalogue(list, tech)}</div>
     </section>`;
+
+  const shelf = $('#catalogue', root);
+  shelf.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-year]');
+    if (!button) return;
+    year = Number(button.dataset.year);
+    shelf.innerHTML = catalogue(list, tech);
+    $(`[data-year="${year}"]`, shelf).focus();
+  });
+  $('[aria-current]', shelf).scrollIntoView({ block: 'nearest', inline: 'center' });
 
   bindJoin(root, () => go('#/'));
   const offSync = store.onSync(render);

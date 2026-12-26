@@ -250,7 +250,7 @@ const build = (d) => ({
 const ready = designs.map(build);
 
 export default withDesigns(ready, {
-  id: 'likhtaryk', title: 'Ліхтарик із бляшанки', grade: '6–8 клас', material: 'бляшанка, шість візерунків',
+  id: 'likhtaryk', tech: ['metal'], title: 'Ліхтарик із бляшанки', grade: '6–8 клас', material: 'бляшанка, шість візерунків',
   about: 'Звичайна бляшанка стає ліхтариком: візерунок пробивають цвяхом за паперовим шаблоном, а світло виходить крізь дірочки. Стінку підпирає лід.',
   defaults: { design: '', D: 73, H: 110 },
   summary: ({ design, D, H }) => `${design ? `усі роблять «${ready.find((d) => d.id === design)?.title}»` : 'візерунок учні вибирають самі'}, бляшанка ⌀ ${D} × ${H} мм`,

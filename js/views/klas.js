@@ -1,5 +1,6 @@
 // Клас на уроці: хто на якому кроці, хто кличе вчителя, учні й вироби класу.
 
+import { sections, techIcon } from '../products/technologies.js';
 import { cloud } from '../cloud.js';
 import { dressed, designOf } from '../products/designs.js';
 import { product, products } from '../products/index.js';
@@ -305,11 +306,11 @@ export function classPage(root, { go, bar }, id, tab = '') {
 
   function making(leaf) {
     leaf.innerHTML = `<h2>Що робить клас</h2><p>Увімкнені вироби учні бачать першими. Решта каталогу їм теж доступна.</p>
-      <ul class="lines">${products().filter((p) => !p.own || p.published).map((item) => {
+      ${sections(products().filter((p) => !p.own || p.published)).map(([t, items]) => `<h3 class="tech">${techIcon(t)}${t.title}</h3><ul class="lines">${items.map((item) => {
         const on = group.products.find((p) => p.id === item.id);
         return `<li class="spread"><label class="switch"><input type="checkbox" data-does="${esc(item.id)}"${on ? ' checked' : ''}><span>${esc(item.title)}<small>${esc(item.summary ? item.summary({ ...item.defaults, ...on?.params }) : item.grade)}</small></span></label>
           <a class="text" href="#/vyrib/${esc(item.id)}/klas/${id}">${item.sizes.length ? 'Розміри й заготовки' : 'Відкрити'}</a></li>`;
-      }).join('')}</ul>`;
+      }).join('')}</ul>`).join('')}`;
     leaf.addEventListener('change', (e) => {
       const pid = e.target.dataset.does;
       if (!pid) return;

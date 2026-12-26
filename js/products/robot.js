@@ -628,7 +628,7 @@ function advice(cfg, students, spare) {
 }
 
 export default {
-  id: 'robot',
+  id: 'robot', tech: ['stolyarna'],
   title: 'Дерев’яний робот',
   grade: '5–7 клас',
   material: 'дерево, шнур',

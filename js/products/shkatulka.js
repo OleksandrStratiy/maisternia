@@ -546,7 +546,7 @@ function advice(cfg, students, spare) {
 }
 
 export default {
-  id: 'shkatulka',
+  id: 'shkatulka', tech: ['stolyarna'],
   title: 'Дерев’яна шкатулка',
   grade: '6–7 клас',
   material: 'дерево',

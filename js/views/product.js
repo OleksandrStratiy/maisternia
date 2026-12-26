@@ -5,6 +5,7 @@ import * as store from '../store.js';
 import { picture } from '../iso.js';
 import { dressed, designOf } from '../products/designs.js';
 import { product } from '../products/index.js';
+import { techLinks } from '../products/technologies.js';
 import { Stage } from '../stage.js';
 import { $, esc, flow, icon, toast, ask, busy, explain, plural } from '../ui.js';
 import { stepBar } from './cards.js';
@@ -85,7 +86,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
 
   function drawTab() {
     const whose = group() ? `<p class="mute">Так бачить картку клас ${esc(group().name)}</p>` : '';
-    if (undecided()) { leaf.innerHTML = `${whose}${designs('Вибери дизайн')}<p>${esc(item.about)}</p>${marks()}`; return; }
+    if (undecided()) { leaf.innerHTML = `${whose}${designs('Вибери дизайн')}<p>${esc(item.about)}</p>${techLinks(item)}${marks()}`; return; }
 
     const p = current(), fresh = !p.done, parts = item.parts(sizes()), design = designOf(item, sizes()), about = (design || item).about;
     leaf.innerHTML = `
@@ -93,6 +94,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       ${design && !given().design ? designs('Вибери дизайн') : ''}
       <h2>${esc(design?.title || item.lead)}</h2>
       ${about ? `<p>${esc(about)}</p>` : ''}
+      ${techLinks(item)}
       ${given().design ? '<p class="mute">Цей дизайн робить увесь клас.</p>' : ''}
       <div class="row"><a class="go" href="#/vyrib/${esc(item.id)}/kroky">${fresh ? 'Почати роботу' : p.done === p.total ? 'Переглянути кроки' : `Продовжити: ${esc(p.step.title.toLowerCase())}`}</a>
         ${cloud.teacher && item.mine ? `<a class="alt" href="#/redaktor/${esc(item.id)}">Редагувати</a>` : ''}</div>

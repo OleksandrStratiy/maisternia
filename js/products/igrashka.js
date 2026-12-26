@@ -288,7 +288,7 @@ const build = (a) => ({
 const designs = animals.map(build);
 
 export default withDesigns(designs, {
-  id: 'igrashka', title: 'М’яка іграшка', grade: '5–7 клас', material: 'фетр, три звірятка',
+  id: 'igrashka', tech: ['shyttia'], title: 'М’яка іграшка', grade: '5–7 клас', material: 'фетр, три звірятка',
   about: 'Іграшка з фетру, зшита вручну. Викрійка в натуральну величину, шви прості, а швейна машинка не потрібна.',
   defaults: { design: '', H: 140 },
   summary: ({ design, H }) => `${design ? `усі шиють «${designs.find((d) => d.id === design)?.title}»` : 'звірятко учні вибирають самі'}, заввишки ${H} мм`,

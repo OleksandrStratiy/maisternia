@@ -4,7 +4,7 @@
 import { cloud } from '../cloud.js';
 
 export const emptyBody = () => ({
-  about: '', material: '', cover: '', drawing: '',
+  about: '', tech: '', material: '', cover: '', drawing: '',
   tools: [], materials: [], parts: [],
   steps: [],
   criteria: [
@@ -42,6 +42,7 @@ export function customProduct(row) {
     title: row.title,
     grade: row.grade,
     material: body.material,
+    tech: body.tech ? [body.tech] : [],
     lead: 'Що вийде',
     about: body.about,
     own: true,                                       // доданий на сайті, а не в коді

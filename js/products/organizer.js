@@ -295,7 +295,7 @@ const designs = [
 ];
 
 export default withDesigns(designs, {
-  id: 'organizer', title: 'Органайзер', grade: '6–8 клас', material: 'фанера, два дизайни',
+  id: 'organizer', tech: ['stolyarna', 'vypaliuvannia'], title: 'Органайзер', grade: '6–8 клас', material: 'фанера, два дизайни',
   about: 'Коробочка для ручок і всього, що губиться на столі. Зроби просту або з чотирма відділами.',
   defaults: { design: '', L: 160, W: 100, H: 100, P: 8 },
   summary: ({ design, L, W, H, P }) => `${design ? `усі роблять «${designs.find((d) => d.id === design)?.title}»` : 'дизайн учні вибирають самі'}, ${L} × ${W} мм, стінка ${H} мм, фанера ${P} мм`,

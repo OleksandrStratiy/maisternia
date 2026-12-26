@@ -182,7 +182,7 @@ const build = (d) => ({
 const ready = designs.map(build);
 
 export default withDesigns(ready, {
-  id: 'prykrasy', title: 'Ялинкові прикраси', grade: '5–7 клас', material: 'фанера, шість шаблонів',
+  id: 'prykrasy', tech: ['lobzyk', 'vypaliuvannia'], title: 'Ялинкові прикраси', grade: '5–7 клас', material: 'фанера, шість шаблонів',
   about: 'Ажурне випилювання: у прикрасі прорізано віконця, крізь які видно світло. Робота для всіх однакова, а шаблон вибираєш сам.',
   defaults: { design: '', H: 90, P: 4 },
   summary: ({ design, H, P }) => `${design ? `усі роблять «${ready.find((d) => d.id === design)?.title}»` : 'шаблон учні вибирають самі'}, ${H} мм, фанера ${P} мм`,

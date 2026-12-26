@@ -294,7 +294,7 @@ const build = (d) => ({
 const built = designs.map(build);
 
 export default withDesigns(built, {
-  id: 'strinhart', title: 'Панно стрінг-арт', grade: '6–9 клас', material: 'дощечка, цвяшки, нитка, п’ять малюнків',
+  id: 'strinhart', tech: ['pletinnia'], title: 'Панно стрінг-арт', grade: '6–9 клас', material: 'дощечка, цвяшки, нитка, п’ять малюнків',
   about: 'Малюнок із ниток, натягнутих між цвяшками. Контур переносять за паперовим шаблоном, а нитку ведуть так, як підкаже око.',
   defaults: { design: '', W: 200, H: 280, T: 18 },
   summary: ({ design, W, H, T }) => `${design ? `усі роблять «${built.find((d) => d.id === design)?.title}»` : 'малюнок учні вибирають самі'}, дощечка ${W} × ${H} × ${T} мм`,

@@ -5,8 +5,9 @@ import * as store from '../store.js';
 import { products, product } from '../products/index.js';
 import { picture } from '../iso.js';
 import { Stage } from '../stage.js';
-import { $, esc, flow, icon, codeOf } from '../ui.js';
-import { state, stepBar, tile, playIntro } from './cards.js';
+import { $, esc, flow, icon, codeOf, plural } from '../ui.js';
+import { technologies, madeWith, techIcon } from '../products/technologies.js';
+import { cover, state, stepBar, playIntro } from './cards.js';
 import { callCard, pupilRow } from './klas.js';
 
 /** Приклад уроку: справжні елементи сайту з вигаданими учнями. Усі роблять робота, Софія кличе вчителя. */
@@ -61,7 +62,10 @@ export function start(root, { go, render }) {
           <span><input id="class-code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" required><button class="alt">До класу</button></span><p class="err" role="alert"></p></form>` : ''}
       </div><div class="hero-pic"></div></section>
 
-    <section class="band"><h2>Що можна зробити</h2><ul class="tiles">${list.map(tile).join('')}</ul></section>
+    <section class="band"><h2>Що можна зробити</h2>
+      <ul class="tiles crafts">${technologies.map((t) => [t, madeWith(list, t.id)]).filter(([, items]) => items.length).map(([t, items]) => `<li class="tile"><a href="#/vyroby/${t.id}">
+        <div class="tile-pic">${cover(items[0])}</div><div><h3>${techIcon(t)}${t.title}</h3><p>${t.about}</p><p class="mute">${plural(items.length, 'виріб', 'вироби', 'виробів')}</p></div></a></li>`).join('')}</ul>
+      <p><a class="alt" href="#/vyroby">Усі вироби, ${list.length}</a></p></section>
 
     <section class="wood"><div class="band">
       <h2>Учитель бачить, де потрібна допомога</h2>

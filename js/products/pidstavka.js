@@ -488,7 +488,7 @@ function advice(cfg, students, spare) {
 }
 
 export default {
-  id: 'pidstavka',
+  id: 'pidstavka', tech: ['stolyarna', 'vypaliuvannia'],
   title: 'Підставка для телефона',
   grade: '7–8 клас',
   material: 'дерево',

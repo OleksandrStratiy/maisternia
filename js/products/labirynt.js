@@ -207,7 +207,7 @@ const build = (d) => ({
 const built = plans.map(build);
 
 export default withDesigns(built, {
-  id: 'labirynt', title: 'Лабіринт із кулькою', grade: '6–8 клас', material: 'фанера й рейка, три складності',
+  id: 'labirynt', tech: ['stolyarna'], title: 'Лабіринт із кулькою', grade: '6–8 клас', material: 'фанера й рейка, три складності',
   about: 'Гра, яку роблять самі: нахиляй поле й веди металеву кульку від старту до фінішу повз пастки. Обери легкий, середній або складний план.',
   defaults: { design: '', C: 27, P: 6 },
   summary: ({ design, C, P }) => `${design ? `усі роблять «${built.find((d) => d.id === design)?.title}»` : 'складність учні вибирають самі'}, клітинка ${C} мм, фанера ${P} мм`,

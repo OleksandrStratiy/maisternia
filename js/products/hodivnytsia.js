@@ -222,7 +222,7 @@ function pattern(cfg) {
 }
 
 export default {
-  id: 'hodivnytsia', title: 'Годівничка для птахів', grade: '6–8 клас', material: 'вологостійка фанера',
+  id: 'hodivnytsia', tech: ['stolyarna', 'lobzyk'], title: 'Годівничка для птахів', grade: '6–8 клас', material: 'вологостійка фанера',
   lead: 'Справжній дах і віконце-серце', about: 'Маленький будиночок із двосхилим дахом. Бортики не дають вітру здути корм, крізь отвори в дні стікає вода, а крізь віконце видно, коли час підсипати.',
   defaults: { L: 220, D: 200, H: 150, P: 10 },
   summary: (cfg) => `${cfg.L} × ${cfg.D} мм, заввишки ${marks(cfg).peak} мм, фанера ${cfg.P} мм`,

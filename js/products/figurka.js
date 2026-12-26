@@ -235,7 +235,7 @@ const build = (a) => ({
 const ready = animals.map(build);
 
 export default withDesigns(ready, {
-  id: 'figurka', title: 'Фігурка з полімерної глини', grade: '5–7 клас', material: 'полімерна глина, три фігурки',
+  id: 'figurka', tech: ['lipka'], title: 'Фігурка з полімерної глини', grade: '5–7 клас', material: 'полімерна глина, три фігурки',
   about: 'Фігурку ліплять із кульок, які відміряють лінійкою, а потім дорослий запікає її в духовці. Після цього вона тверда й не боїться води.',
   defaults: { design: '', H: 60 },
   summary: ({ design, H }) => `${design ? `усі ліплять «${ready.find((d) => d.id === design)?.title}»` : 'фігурку учні вибирають самі'}, приблизно ${H} мм заввишки`,

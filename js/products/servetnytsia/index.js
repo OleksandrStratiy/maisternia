@@ -42,7 +42,7 @@ function validate({ design, N, G, T, S, B, R, P }) {
 }
 
 export default withDesigns(designs, {
-  id: 'servetnytsia',
+  id: 'servetnytsia', tech: ['stolyarna', 'lobzyk', 'vypaliuvannia'],
   title: 'Серветниця',
   grade: '5–8 клас',
   material: 'дерево, три дизайни',

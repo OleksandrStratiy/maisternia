@@ -1,6 +1,7 @@
 // Свій виріб: назва, матеріали, кроки з фото, перевірки, критерії.
 // Чернетка зберігається на пристрої сама, тож випадково закрита сторінка нічого не зіпсує.
 
+import { technologies } from '../products/technologies.js';
 import { cloud } from '../cloud.js';
 import { product, loadProducts } from '../products/index.js';
 import { emptyBody } from '../products/custom.js';
@@ -84,6 +85,7 @@ export function editor(root, { go, bar }, id) {
           <label class="wide-label" for="title">Назва<input id="title" data-field="title" maxlength="80" value="${esc(draft.title)}" placeholder="Підставка для телефона"></label>
           <div class="pair"><label class="wide-label" for="grade">Клас<input id="grade" data-field="grade" maxlength="40" value="${esc(draft.grade)}" placeholder="5–6 клас"></label>
           <label class="wide-label" for="material">Матеріал<input id="material" data-field="material" maxlength="40" value="${esc(body.material)}" placeholder="фанера"></label></div>
+          <label class="wide-label" for="tech">Технологія, розділ у каталозі<select id="tech" data-field="tech"><option value="">Не вказано</option>${technologies.map((t) => `<option value="${t.id}"${body.tech === t.id ? ' selected' : ''}>${t.title}</option>`).join('')}</select></label>
           ${area('about', 'Про виріб', body.about, 'Що вийде і чому робимо саме так', 3)}
         </div>
       </div>

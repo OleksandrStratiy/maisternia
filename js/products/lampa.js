@@ -759,7 +759,7 @@ function advice(cfg, students, spare) {
 }
 
 export default {
-  id: 'lampa',
+  id: 'lampa', tech: ['stolyarna', 'elektryka'],
   title: 'Лампа-песик',
   grade: '8–9 клас',
   material: 'фанера, USB-стрічка',

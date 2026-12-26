@@ -155,7 +155,7 @@ const build = (d) => ({
 const ready = designs.map(build);
 
 export default withDesigns(ready, {
-  id: 'brelok', title: 'Брелок', grade: '5–6 клас', material: 'фанера, три дизайни',
+  id: 'brelok', tech: ['lobzyk', 'vypaliuvannia'], title: 'Брелок', grade: '5–6 клас', material: 'фанера, три дизайни',
   about: 'Перша робота з лобзиком: маленька деталь за шаблоном, випалений малюнок і кільце для ключів.',
   defaults: { design: '', H: 60, P: 4 },
   summary: ({ design, H, P }) => `${design ? `усі роблять «${ready.find((d) => d.id === design)?.title}»` : 'дизайн учні вибирають самі'}, ${H} мм, фанера ${P} мм`,

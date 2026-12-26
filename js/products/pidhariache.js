@@ -219,7 +219,7 @@ function stencil(cfg) {
 }
 
 export default {
-  id: 'pidhariache', title: 'Підставка під гаряче', grade: '7–8 клас', material: 'дуб і ялина',
+  id: 'pidhariache', tech: ['stolyarna', 'vypaliuvannia'], title: 'Підставка під гаряче', grade: '7–8 клас', material: 'дуб і ялина',
   lead: 'Три рейки, дві породи', about: 'Дубова рейка посередині, дві ялинові по боках. Рейки склеюють у щит, вирівнюють і випалюють на ньому візерунок. Темний дуб і світла ялина самі роблять половину оздоблення.',
   defaults: { L: 180, D: 60, Y: 60, T: 20 },
   summary: (cfg) => `${cfg.L} × ${marks(cfg).W} мм, дуб ${cfg.D} мм, ялина 2 × ${cfg.Y} мм`,
