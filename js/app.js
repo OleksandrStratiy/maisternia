@@ -12,6 +12,7 @@ import { productPage } from './views/product.js';
 import { classList } from './views/classes.js';
 import { classPage } from './views/klas.js';
 import { editor } from './views/editor.js';
+import { theoryPage } from './views/theory.js';
 
 /** Головна в кожного своя: гостеві початкова сторінка, учневі його виріб, учителеві класи. */
 const front = () => (!cloud.user ? start : cloud.newcomer ? role : cloud.teacher ? classList : home);
@@ -23,9 +24,10 @@ const ROUTES = [
   { path: /^rol$/, page: role },
   { path: /^vyroby(?:\/([\w-]+))?$/, page: home },
   { path: /^vyrib\/([\w-]+)(?:\/(kroky|klas))?(?:\/([\w-]+))?$/, page: productPage },
+  { path: /^teoriia(?:\/([\w-]+))?(?:\/z\/([\w-]+))?$/, page: theoryPage },
   { path: /^k\/(\d{6})$/, page: join },
   { path: /^klasy$/, page: classList, teacher: true },
-  { path: /^klas\/([\w-]+)(?:\/(uchni|vyroby))?$/, page: classPage, teacher: true },
+  { path: /^klas\/([\w-]+)(?:\/(uchni|vyroby|teoriia))?$/, page: classPage, teacher: true },
   { path: /^redaktor(?:\/([\w-]+))?$/, page: editor, teacher: true },
 ];
 
@@ -42,7 +44,7 @@ function bar({ back } = {}) {
   $('#bar').innerHTML = `
     <a class="logo" href="#/">${LOGO}<b>Майстерня</b></a>
     ${back ? `<a class="back" href="${back.href}">${icon('back')}<span>${esc(back.title)}</span></a>` : ''}
-    <nav>${cloud.teacher ? link('klasy', 'Класи', /^(klas|$)/.test(path)) : ''}${cloud.teacher || !cloud.user ? link('vyroby', 'Вироби', /^(vyr|redaktor)/.test(path)) : ''}</nav>
+    <nav>${cloud.teacher ? link('klasy', 'Класи', /^(klas|$)/.test(path)) : ''}${cloud.teacher || !cloud.user ? link('vyroby', 'Вироби', /^(vyr|redaktor)/.test(path)) : ''}${link('teoriia', 'Теорія', /^teoriia/.test(path))}</nav>
     ${cloud.user ? `<button type="button" class="who" data-who aria-label="Мій профіль">${esc(letter)}</button>`
       : /^(vhid|k\/)/.test(path) ? '' : '<a class="enter" href="#/vhid">Увійти</a>'}`;
   document.body.classList.toggle('with-back', Boolean(back));

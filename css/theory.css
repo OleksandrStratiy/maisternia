@@ -1,0 +1,68 @@
+/* Теорія: сторінка уроку, завдання «Спробуй», уроки у виробі. Плакат для друку внизу. */
+
+.theory .desk { padding-top: 20px; }
+.hook { margin: 0 0 18px; font-size: 1.15em; color: var(--mute); text-wrap: balance; }
+.frames { display: flex; gap: 8px; margin-bottom: 22px; }
+.frames button { min-width: 52px; min-height: 48px; padding: 4px 14px; border: 2px solid var(--line); border-radius: 10px; background: none; font: 700 20px FiraC, sans-serif; }
+.frames button:last-child { flex: 1; }
+.frames [aria-current] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.theory .swap { justify-content: center; padding-top: 6px; }
+.theory .swap button { max-width: 260px; }
+.lesson-more { margin-top: 36px; padding-top: 4px; border-top: 2px solid var(--line); }
+.lesson-more .row { margin: 18px 0; }
+
+.try { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.try.drawing { touch-action: none; cursor: crosshair; }
+.ask { font-weight: 500; font-size: 1.1em; }
+.slide { display: block; font-weight: 500; }
+.slide output { font: 700 28px FiraC, sans-serif; margin-left: 6px; font-variant-numeric: tabular-nums; }
+.slide-row { display: flex; align-items: center; gap: 12px; margin: 6px 0 20px; }
+.slide-row input { flex: 1; height: 44px; accent-color: var(--field); }
+.slide-row .mini { flex: none; font-size: 24px; font-weight: 700; }
+.verdict { display: flex; gap: 12px; margin-top: 16px; padding: 14px 18px; border-radius: 12px; background: var(--wood); color: var(--woodink); }
+.verdict.ok { background: var(--field); color: #fff; }
+.verdict p { margin: 0; }
+.verdict .icon { margin-top: 1px; }
+.passed { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--link); }
+.picks { display: grid; gap: 8px; margin-bottom: 16px; }
+.picks button { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 6px 14px; border: 2px solid var(--line); border-radius: 10px; background: none; text-align: left; font-weight: 500; }
+.picks b { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line); }
+.picks [aria-pressed="true"] { border-color: var(--field); }
+.picks [aria-pressed="true"] b { background: var(--field); color: #fff; box-shadow: none; }
+
+.next { margin-top: 48px; }
+.band > h2.next { margin-bottom: 20px; }
+.tiles.given { margin-bottom: 44px; }
+.know { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px 16px; }
+.know a { display: flex; align-items: center; gap: 12px; min-height: 58px; color: inherit; line-height: 1.2; text-decoration: none; }
+.know svg:first-child { flex: none; width: 80px; height: 56px; border-radius: 8px; background: var(--field); }
+.know b { font-weight: 500; }
+.know .icon { color: var(--link); }
+.hint a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 500; }
+@media (hover: hover) { .know a:hover b { text-decoration: underline; } }
+
+/* На дошці */
+.theory:fullscreen { background: var(--paper); font-size: 26px; overflow: auto; }
+.theory:fullscreen .stage { top: 0; height: 100vh; }
+.theory:fullscreen .desk { padding-top: 5vh; }
+.theory:fullscreen h2 { font-size: 52px; }
+
+@media (min-width: 900px) { .theory .desk { max-width: 780px; } }
+@media (max-width: 899px) { .theory .stage { height: clamp(300px, 46vh, 480px); } }
+@media (max-width: 480px) {
+  #bar nav { gap: 0; }
+  #bar nav a { padding-inline: 8px; }
+}
+
+@media print {
+  .wall h1 { margin: 0; }
+  #paper .wall .hook { font-size: 13pt; margin: 1mm 0 3mm; color: #000; }
+  .wall section { break-inside: avoid; border-top: 1px solid #999; }
+  #paper .wall h2 { margin: 2mm 0 1mm; }
+  .wall .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .wall figure { margin: 0; text-align: center; }
+  .wall figure svg { width: 100%; height: 45mm; }
+  .wall figcaption { font-weight: 700; }
+  .wall li { padding-left: 5mm; text-indent: -5mm; }
+  .wall li::before { content: "– "; }
+}

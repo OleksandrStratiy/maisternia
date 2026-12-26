@@ -9,6 +9,8 @@ import { techLinks } from '../products/technologies.js';
 import { Stage } from '../stage.js';
 import { $, esc, flow, icon, toast, ask, busy, explain, plural } from '../ui.js';
 import { stepBar } from './cards.js';
+import { lessonsFor, lessonAt } from '../theory/index.js';
+import { lessonsBlock, lessonHint, lessonPicker, pickLesson, comeBackToSteps } from './theory.js';
 import { fillSheet, printCard, partsTable } from './sheet.js';
 
 let look = '';               // який малюнок обрано на вкладці «Креслення»
@@ -36,6 +38,9 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   };
   /** Те саме з дизайном, який вибрано на цьому пристрої. */
   const sizes = () => dressed(item, given(), store.work(item.id).design);
+  /** Вибір теорії: для учня з його класу, для вчителя з класу, який він дивиться. */
+  const theory = () => (cloud.teacher ? group()?.products : cloud.me?.products);
+  comeBackToSteps(tab === 'kroky' ? id : '');
   const undecided = () => Boolean(item.designs) && !designOf(item, sizes());
   if (classId) chosenClass = classId;
   if (!item.looks?.some(([name]) => name === look)) look = item.looks?.[0][0] || '';
@@ -98,6 +103,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       ${given().design ? '<p class="mute">Цей дизайн робить увесь клас.</p>' : ''}
       <div class="row"><a class="go" href="#/vyrib/${esc(item.id)}/kroky">${fresh ? 'Почати роботу' : p.done === p.total ? 'Переглянути кроки' : `Продовжити: ${esc(p.step.title.toLowerCase())}`}</a>
         ${cloud.teacher && item.mine ? `<a class="alt" href="#/redaktor/${esc(item.id)}">Редагувати</a>` : ''}</div>
+      ${lessonsBlock(lessonsFor(item, theory()), item.id)}
       ${parts.length || item.drawing || item.drawingPhoto ? '<h3>Розміри</h3>' : ''}
       ${item.drawing ? '<div id="drawing"></div>' : item.drawingPhoto ? `<img class="photo" src="${esc(item.drawingPhoto)}" alt="Креслення">` : ''}
       ${parts.length ? partsTable(parts) : ''}
@@ -143,6 +149,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       <p class="where">Крок ${p.index + 1} з ${p.total}${step.stage ? `, етап «${esc(step.stage)}»` : ''}</p>
       <h2 id="title" tabindex="-1">${esc(step.title)}</h2>
       ${step.text.map((t) => `<p>${flow(t)}</p>`).join('')}
+      ${lessonHint(lessonAt(item, step.id, theory()), item.id)}
       ${step.timer ? '<p><button type="button" class="alt time" data-timer></button></p>' : ''}
       ${step.warn ? `<p class="warn">${icon('warn')}<span>${flow(step.warn)}</span></p>` : ''}
       ${step.rating ? rating(w) : `<div class="checks">
@@ -236,6 +243,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
         ${item.choices.map(choice).join('')}` : ''}
       ${item.advice ? `<h2>Заготовки на клас</h2><p>${whom(each)}</p>
         <div class="form">${each ? item.designs.map((d) => field('share', d.id, d.title, shares[d.id])).join('') : ''}${field('share', 'spare', each ? 'Запас на кожен' : 'Запасних комплектів', spare)}</div><div id="blanks"></div>` : ''}
+      ${group() ? lessonPicker(item, group()) : ''}
       <h3>На папері</h3>
       <div class="row">${each ? item.designs.map((d) => `<button type="button" class="alt" data-print="${d.id}">Картка «${d.title}»</button>`).join('') : '<button type="button" class="alt" data-print>Надрукувати картку</button>'}</div>`;
     blanks();
@@ -348,6 +356,8 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       if (tab === 'kroky') stepsTab(); else drawTab();
       show();
       document.getElementById(tab === 'kroky' ? 'title' : e.target.id).focus({ preventScroll: true });
+    } else if ('lesson' in d) {
+      pickLesson(e.target, item, group());
     } else if ('choice' in d) {
       tryOut({ ...(draft || given()), [d.choice]: value });
       if (d.choice === 'design') classTab().then(() => document.getElementById(e.target.id)?.focus({ preventScroll: true }));

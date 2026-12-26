@@ -5,6 +5,8 @@ import { cloud } from '../cloud.js';
 import { dressed, designOf } from '../products/designs.js';
 import { product, products } from '../products/index.js';
 import { stepState } from '../store.js';
+import { lessons, alone, THEORY } from '../theory/index.js';
+import { giveAlone } from './theory.js';
 import { $, $$, esc, icon, toast, ask, busy, explain, openDialog, plural, ago, spaced } from '../ui.js';
 import qrcode from '../../lib/qrcode.js';
 
@@ -54,7 +56,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
   bar({ back: { href: '#/klasy', title: 'Клас' } });
   root.innerHTML = '<p class="wait">Завантажую клас…</p>';
 
-  const tabs = [['', 'Урок'], ['uchni', 'Учні'], ['vyroby', 'Вироби']];
+  const tabs = [['', 'Урок'], ['uchni', 'Учні'], ['vyroby', 'Вироби'], ['teoriia', 'Теорія']];
   const frame = () => {
     bar({ back: { href: '#/klasy', title: group.name } });
     root.innerHTML = `
@@ -80,7 +82,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
     if (!root.isConnected || !$('.wait', root)) return;
     if (!group) { go('#/klasy'); return; }
     const leaf = frame();
-    stop = { '': lesson, uchni: pupils, vyroby: making }[tab](leaf) || stop;
+    stop = { '': lesson, uchni: pupils, vyroby: making, teoriia: theory }[tab](leaf) || stop;
   })();
 
   // =================================================================== Урок ===
@@ -319,6 +321,23 @@ export function classPage(root, { go, bar }, id, tab = '') {
         toast(e.target.checked ? `${group.name} робить: ${product(pid).title}` : 'Вимкнено');
       });
     });
+  }
+
+  // ================================================================ Теорія ===
+
+  function theory(leaf) {
+    const given = alone(group.products);
+    leaf.innerHTML = `<h2>Теорія для класу</h2><p>Увімкнені уроки учні бачать на головній. Уроки до виробів сайт показує в самих виробах, а змінити їх можна на сторінці виробу, вкладка «Для класу».</p>
+      <ul class="lines">${lessons.map((l) => `<li class="spread"><label class="switch"><input type="checkbox" data-alone="${l.id}"${given.includes(l) ? ' checked' : ''}><span>${esc(l.title)}<small data-done="${l.id}">${esc(l.hook)}</small></span></label>
+        <a class="text" href="#/teoriia/${l.id}">Відкрити</a></li>`).join('')}</ul>`;
+    leaf.addEventListener('change', (e) => { const l = lessons.find((x) => x.id === e.target.dataset.alone); if (l) giveAlone(e.target, group, l); });
+    // Хто вже виконав завдання «Спробуй»
+    cloud.board(id, THEORY).then((board) => {
+      for (const el of $$('[data-done]', leaf)) {
+        const names = board.rows.filter((r) => r.state.ok?.[el.dataset.done]?.[0]).map((r) => r.name);
+        if (names.length) el.textContent = `Завдання виконали ${names.length} з ${board.rows.length}: ${names.join(', ')}`;
+      }
+    }, () => {});
   }
 
   return () => stop();

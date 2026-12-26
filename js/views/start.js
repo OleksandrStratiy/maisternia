@@ -7,6 +7,8 @@ import { picture } from '../iso.js';
 import { Stage } from '../stage.js';
 import { $, esc, flow, icon, codeOf, plural } from '../ui.js';
 import { technologies, madeWith, techIcon } from '../products/technologies.js';
+import { lessons } from '../theory/index.js';
+import { lessonTile } from './theory.js';
 import { cover, state, stepBar, playIntro } from './cards.js';
 import { callCard, pupilRow } from './klas.js';
 
@@ -66,6 +68,11 @@ export function start(root, { go, render }) {
       <ul class="tiles crafts">${technologies.map((t) => [t, madeWith(list, t.id)]).filter(([, items]) => items.length).map(([t, items]) => `<li class="tile"><a href="#/vyroby/${t.id}">
         <div class="tile-pic">${cover(items[0])}</div><div><h3>${techIcon(t)}${t.title}</h3><p>${t.about}</p><p class="mute">${plural(items.length, 'виріб', 'вироби', 'виробів')}</p></div></a></li>`).join('')}</ul>
       <p><a class="alt" href="#/vyroby">Усі вироби, ${list.length}</a></p></section>
+
+    <section class="band"><h2>Теорія, яку можна помацати</h2>
+      <p>Чому деталь вийшла коротша? Чому дошка тріснула? Кожен урок відповідає на одне запитання малюнками, а наприкінці ти пробуєш сам.</p>
+      <ul class="tiles">${['pyliannia', 'derevyna', 'sverdlinnia'].map((id) => lessonTile(lessons.find((l) => l.id === id))).join('')}</ul>
+      <p><a class="alt" href="#/teoriia">Уся теорія</a></p></section>
 
     <section class="wood"><div class="band">
       <h2>Учитель бачить, де потрібна допомога</h2>

@@ -7,6 +7,8 @@ import { products } from '../products/index.js';
 import { technologies, technology, madeWith, sections, suits, techIcon } from '../products/technologies.js';
 import { Stage } from '../stage.js';
 import { $, esc, icon, plural } from '../ui.js';
+import { alone, lessons } from '../theory/index.js';
+import { lessonTile } from './theory.js';
 import { joinForm, bindJoin } from './join.js';
 import { state, stepBar, tile, playIntro } from './cards.js';
 
@@ -74,10 +76,14 @@ export function home(root, { go, render }, techId) {
     hero = `<section class="hero"><div class="hero-text"><h1>Вибери виріб</h1><p>Кожен крок має малюнок і перевірку.</p></div>${picBox}</section>`;
   }
 
+  const given = cloud.teacher || tech ? [] : alone(cloud.me?.products), skills = tech ? lessons.filter((l) => l.tech?.includes(tech.id)) : [];
+
   root.innerHTML = `${hero}
     <section class="band">
+      ${given.length ? `<h2>Теорія від учителя</h2><ul class="tiles small given">${given.map((l) => lessonTile(l)).join('')}</ul>` : ''}
       ${tech || cloud.teacher || (guest && !current) ? '' : '<h2>Усі вироби</h2>'}
       <div id="catalogue">${catalogue(list, tech)}</div>
+      ${skills.length ? `<h2 class="next">Теорія</h2><ul class="tiles small">${skills.map((l) => lessonTile(l)).join('')}</ul>` : ''}
     </section>`;
 
   const shelf = $('#catalogue', root);

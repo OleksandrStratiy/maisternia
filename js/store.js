@@ -12,6 +12,8 @@ import { cloud } from './cloud.js';
 import { dressed } from './products/designs.js';
 import { product } from './products/index.js';
 
+/** Під цією назвою лежать пройдені уроки теорії: див. js/theory/index.js */
+export const THEORY = 'teoriia';
 const key = (owner) => `maisternia:${owner}`;
 const emptyWork = () => ({ at: '', ok: {}, hand: {}, self: [], design: '', call: null, callAt: null, dirty: false });
 const emptyReview = () => ({ checks: {}, points: null, grade: null, note: '' });
@@ -109,6 +111,12 @@ async function push() {
   sending = true;
   try {
     for (const [id, w] of Object.entries(data.works)) {
+      if (id === THEORY && w.dirty) {
+        const { rev } = w;
+        await cloud.saveWork({ product_id: id, step: w.at, done: Object.keys(w.ok).length, total: 0, state: { ok: w.ok }, call_step: null });
+        if (w.rev === rev) w.dirty = false;
+        continue;
+      }
       const item = w.dirty && product(id);
       if (!item) continue;
       const rev = w.rev, p = progress(item, sizesFor(item), w, review(id));
