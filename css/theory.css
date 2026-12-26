@@ -31,12 +31,12 @@
 .picks [aria-pressed="true"] b { background: var(--field); color: #fff; box-shadow: none; }
 
 .next { margin-top: 48px; }
-.band > h2.next { margin-bottom: 20px; }
+.shelf > h2.next { margin-bottom: 20px; }
 .tiles.given { margin-bottom: 44px; }
-.know { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px 16px; }
-.know a { display: flex; align-items: center; gap: 12px; min-height: 58px; color: inherit; line-height: 1.2; text-decoration: none; }
-.know svg:first-child { flex: none; width: 80px; height: 56px; border-radius: 8px; background: var(--field); }
-.know b { font-weight: 500; }
+.know { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 4px 16px; }
+.know a { display: flex; align-items: center; gap: 10px; min-height: 58px; color: inherit; line-height: 1.2; text-decoration: none; }
+.know svg:first-child { flex: none; width: 60px; height: 42px; border-radius: 8px; background: var(--field); }
+.know b { font-size: 16px; font-weight: 500; }
 .know .icon { color: var(--link); }
 .hint a { display: inline-flex; align-items: center; min-height: 40px; font-weight: 500; }
 @media (hover: hover) { .know a:hover b { text-decoration: underline; } }
@@ -49,10 +49,6 @@
 
 @media (min-width: 900px) { .theory .desk { max-width: 780px; } }
 @media (max-width: 899px) { .theory .stage { height: clamp(300px, 46vh, 480px); } }
-@media (max-width: 480px) {
-  #bar nav { gap: 0; }
-  #bar nav a { padding-inline: 8px; }
-}
 
 @media print {
   .wall h1 { margin: 0; }

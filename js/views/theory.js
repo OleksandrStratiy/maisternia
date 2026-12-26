@@ -24,12 +24,15 @@ export function theoryPage(root, tools, id, from) {
 
 function shelf(root, { render }) {
   const given = cloud.teacher ? [] : alone(cloud.me?.products), rest = lessons.filter((l) => !given.includes(l));
+  const wooden = (l) => l.tech?.some((id) => ['stolyarna', 'lobzyk', 'vypaliuvannia'].includes(id));
+  const group = (title, list) => (list.length ? `<section class="craft"><h2>${title}</h2><ul class="tiles small">${list.map((l) => lessonTile(l)).join('')}</ul></section>` : '');
   root.innerHTML = `
     <section class="hero slim"><div class="hero-text"><h1>Теорія</h1>
       <p>Одне запитання, три малюнки й завдання. Урок займає кілька хвилин.</p></div></section>
     <section class="band">
-      ${given.length ? `<h2>Для твого класу</h2><ul class="tiles">${given.map((l) => lessonTile(l)).join('')}</ul><h2 class="next">Решта уроків</h2>` : ''}
-      <ul class="tiles">${rest.map((l) => lessonTile(l)).join('')}</ul>
+      ${given.length ? `${group('Для твого класу', given)}` : ''}
+      ${group('Деревина й фанера', rest.filter(wooden))}
+      ${group('Папір, тканина, дріт, електрика', rest.filter((l) => !wooden(l)))}
     </section>`;
   return store.onSync(render);
 }

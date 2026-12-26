@@ -6,30 +6,48 @@ import { designOf } from '../products/designs.js';
 import { products } from '../products/index.js';
 import { technologies, technology, madeWith, sections, suits, techIcon } from '../products/technologies.js';
 import { Stage } from '../stage.js';
-import { $, esc, icon, plural } from '../ui.js';
+import { $, $$, esc, icon, plural } from '../ui.js';
 import { alone, lessons } from '../theory/index.js';
 import { lessonTile } from './theory.js';
 import { joinForm, bindJoin } from './join.js';
 import { state, stepBar, tile, playIntro } from './cards.js';
 
 const picBox = '<div class="hero-pic"></div>';
+let typed = { at: '', text: '' };      // що шукали й на якій сторінці
 let year = 0;                // для якого класу показуємо вироби, 0 — для всіх
 
-/** Каталог: перемикачі, а під ними розділи за технологіями або одна вибрана. */
-function catalogue(list, tech) {
-  const fits = list.filter((item) => suits(item, year)), years = [5, 6, 7, 8, 9];
-  const add = cloud.teacher ? `<ul class="tiles"><li class="tile add"><a href="#/redaktor">${icon('plus')}<span>Додати свій виріб: фото кроків, перевірки, критерії</span></a></li></ul>` : '';
-  const none = `<p class="wait">Для ${year} класу тут виробів немає. <button type="button" class="text" data-year="0">Показати для всіх класів</button></p>`;
-  const group = ([t, items]) => `<section class="craft"><header><h2>${techIcon(t)}${t.id ? `<a href="#/vyroby/${t.id}">${t.title}</a>` : t.title}</h2><p class="mute">${t.about}</p></header>
-      <ul class="tiles small">${items.map(tile).join('')}</ul></section>`;
-  const found = tech && madeWith(fits, tech.id), counted = technologies.filter((t) => madeWith(list, t.id).length);
-  return `<nav class="crafts-nav" aria-label="Технології">
-        <a href="#/vyroby"${tech ? '' : ' aria-current="page"'}>Усі</a>
-        ${counted.map((t) => `<a href="#/vyroby/${t.id}"${t === tech ? ' aria-current="page"' : ''}>${techIcon(t)}${t.title}</a>`).join('')}
+/** Чи є в назві, матеріалі або технологіях виробу всі слова з пошуку. */
+const finds = (item, words) => {
+  const text = [item.title, item.material, ...(item.tech || []).map((id) => technology(id)?.title)].join(' ').toLowerCase();
+  return words.every((word) => text.includes(word));
+};
+
+/** Перемикачі: пошук, технології, клас. На широкому екрані стоять збоку, на телефоні над виробами. */
+function filters(list, tech) {
+  const link = (to, title, sign, count, here) => `<a href="#/vyroby${to}"${here ? ' aria-current="page"' : ''}>${sign}<span>${title}</span><small>${count}</small></a>`;
+  const counted = technologies.map((t) => [t, madeWith(list, t.id).length]).filter(([, count]) => count);
+  return `<label class="search">${icon('search')}<input type="search" id="search" placeholder="Знайти виріб" aria-label="Знайти виріб" autocomplete="off" enterkeyhint="search"></label>
+      <nav class="crafts-nav" aria-label="Технології">
+        ${link('', 'Усі вироби', '', list.length, !tech)}
+        ${counted.map(([t, count]) => link(`/${t.id}`, t.title, techIcon(t), count, t === tech)).join('')}
       </nav>
-      <div class="chips years" role="group" aria-label="Клас"><span>Клас</span>${[0, ...years].map((y) => `<button type="button" data-year="${y}" aria-pressed="${y === year}">${y || 'усі'}</button>`).join('')}</div>
-      ${tech ? (found.length ? `<ul class="tiles small">${found.map(tile).join('')}</ul>` : none) : fits.length ? sections(fits).map(group).join('') : none}
-      ${add}`;
+      <div class="chips years" role="group" aria-label="Клас"><span>Клас</span>${[0, 5, 6, 7, 8, 9].map((y) => `<button type="button" data-year="${y}" aria-pressed="${y === year}">${y || 'усі'}</button>`).join('')}</div>`;
+}
+
+/** Вироби під вибрані перемикачі: розділами, однієї технології або знайдені за словом. */
+function shelf(list, tech, query) {
+  const fits = list.filter((item) => suits(item, year)), words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const tiles = (items) => `<ul class="tiles small">${items.map(tile).join('')}</ul>`;
+  const everyYear = year ? ' <button type="button" class="text" data-year="0">Показати для всіх класів</button>' : '';
+  if (words.length) {
+    const found = fits.filter((item) => finds(item, words));
+    return found.length ? `<p class="mute found" role="status">Знайдено ${plural(found.length, 'виріб', 'вироби', 'виробів')}</p>${tiles(found)}`
+      : `<p class="wait" role="status">За словом «${esc(query.trim())}» нічого немає${year ? ` для ${year} класу` : ''}.${everyYear}</p>`;
+  }
+  const items = tech ? madeWith(fits, tech.id) : fits;
+  if (!items.length) return `<p class="wait">Для ${year} класу тут виробів немає.${everyYear}</p>`;
+  if (tech) return tiles(items);
+  return sections(items).map(([t, group]) => `<section class="craft"><h2>${t.id ? `<a href="#/vyroby/${t.id}">${t.title}</a>` : t.title}</h2>${tiles(group)}</section>`).join('');
 }
 
 export function home(root, { go, render }, techId) {
@@ -82,19 +100,29 @@ export function home(root, { go, render }, techId) {
     <section class="band">
       ${given.length ? `<h2>Теорія від учителя</h2><ul class="tiles small given">${given.map((l) => lessonTile(l)).join('')}</ul>` : ''}
       ${tech || cloud.teacher || (guest && !current) ? '' : '<h2>Усі вироби</h2>'}
-      <div id="catalogue">${catalogue(list, tech)}</div>
-      ${skills.length ? `<h2 class="next">Теорія</h2><ul class="tiles small">${skills.map((l) => lessonTile(l)).join('')}</ul>` : ''}
+      <div id="catalogue"><div class="filters">${filters(list, tech)}</div><div class="shelf"><div id="found">${shelf(list, tech, '')}</div>
+      ${cloud.teacher ? `<ul class="tiles own"><li class="tile add"><a href="#/redaktor">${icon('plus')}<span>Додати свій виріб: фото кроків, перевірки, критерії</span></a></li></ul>` : ''}
+      ${skills.length ? `<h2 class="next">Теорія</h2><ul class="tiles small">${skills.map((l) => lessonTile(l)).join('')}</ul>` : ''}</div></div>
     </section>`;
 
-  const shelf = $('#catalogue', root);
-  shelf.addEventListener('click', (e) => {
+  const panel = $('#catalogue', root), search = $('#search', root);
+  search.value = typed.at === location.hash ? typed.text : '';       // звірка з базою перемальовує сторінку, слово лишається
+  const refresh = () => {
+    typed = { at: location.hash, text: search.value };
+    $('#found', root).innerHTML = shelf(list, tech, search.value);
+    for (const b of $$('.years button', root)) b.setAttribute('aria-pressed', Number(b.dataset.year) === year);
+  };
+  if (search.value) refresh();
+  search.addEventListener('input', refresh);
+  panel.addEventListener('click', (e) => {
     const button = e.target.closest('[data-year]');
     if (!button) return;
     year = Number(button.dataset.year);
-    shelf.innerHTML = catalogue(list, tech);
-    $(`[data-year="${year}"]`, shelf).focus();
+    refresh();
+    $(`.years [data-year="${year}"]`, panel).focus();
   });
-  $('[aria-current]', shelf).scrollIntoView({ block: 'nearest', inline: 'center' });
+  const strip = $('.crafts-nav', panel), here = $('[aria-current]', strip);
+  strip.scrollLeft = here.offsetLeft - (strip.clientWidth - here.offsetWidth) / 2;
 
   bindJoin(root, () => go('#/'));
   const offSync = store.onSync(render);

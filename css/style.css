@@ -76,6 +76,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .back { display: none; align-items: center; gap: 6px; height: 48px; margin-left: -8px; }
 .back span { font-family: FiraC, sans-serif; font-weight: 700; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bar nav { display: flex; gap: 4px; margin-right: auto; }
+#bar nav .icon, .phone-only { display: none; }
 #bar nav a { padding: 10px 12px; font-weight: 500; border-radius: 8px; }
 #bar nav a[aria-current] { box-shadow: inset 0 -3px var(--wood); border-radius: 0; }
 .who { width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--wood); color: var(--woodink); font-weight: 700; font-size: 18px; flex: none; }
@@ -189,22 +190,38 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .tile h3 { font-size: 26px; margin: 14px 0 4px; }
 .tile p { margin: 4px 0; }
 /* Каталог за технологіями */
-.crafts-nav { display: flex; gap: 8px; margin: 0 calc(-1 * var(--side)); padding: 4px var(--side) 12px; overflow-x: auto; scrollbar-width: thin; }
+#catalogue { display: grid; gap: 16px; }
+.filters { display: contents; }
+.search { position: relative; display: block; }
+.search .icon { position: absolute; left: 14px; top: 13px; color: var(--mute); pointer-events: none; }
+.search input { width: 100%; height: 50px; padding: 0 12px 0 48px; border: 2px solid var(--line); border-radius: 12px; background: var(--paper); }
+.search input:focus { outline: none; border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); }
+.crafts-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; margin: 0 calc(-1 * var(--side)); padding: 8px var(--side); overflow-x: auto; scrollbar-width: none; background: var(--paper); }
 .crafts-nav a { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 18px 4px 14px; border: 2px solid var(--line); border-radius: 12px; color: inherit; font-weight: 700; text-decoration: none; }
 .crafts-nav a:first-child { padding-left: 18px; }
+.crafts-nav small { font-variant-numeric: tabular-nums; }
+.crafts-nav [aria-current] small { color: inherit; }
 .crafts-nav [aria-current] { background: var(--field); border-color: var(--field); color: #fff; }
-.chips.years { align-items: center; gap: 6px; margin: 8px 0 32px; }
+.chips.years { align-items: center; gap: 6px; margin: 0 0 12px; }
+.found { margin: 0 0 16px; }
 .chips.years button { min-width: 44px; padding-inline: 8px; }
-.craft { margin-bottom: 52px; }
-.craft header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; margin-bottom: 18px; padding-top: 16px; border-top: 2px solid var(--line); }
-.craft header p { margin: 0; }
-.craft h2 .icon, .crafts h3 .icon, h3.tech .icon { width: 1.05em; height: 1.05em; margin-right: .35em; vertical-align: -.16em; color: var(--link); }
+.craft { margin-bottom: 44px; }
+.craft > h2 { margin-bottom: 16px; font-size: 28px; }
+h3.tech .icon { width: 1.05em; height: 1.05em; margin-right: .35em; vertical-align: -.16em; color: var(--link); }
 .craft h2 a { color: inherit; text-decoration: none; }
 .craft h2 a:hover { text-decoration: underline; }
 .tiles.small { grid-template-columns: repeat(auto-fill, minmax(max(140px, min(46%, 230px)), 1fr)); gap: 28px 20px; }
 .tiles.small h3 { font-size: 22px; margin-top: 10px; }
 .tiles.small p { font-size: 16px; line-height: 1.35; }
-.tiles.crafts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+/* Рядками: маленький малюнок, а поруч назва */
+.tiles.rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px 28px; }
+.rows .tile > a { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; align-items: center; height: 100%; }
+.rows .tile h3 { margin: 0; font-size: 23px; }
+.rows .tile p { font-size: 16px; line-height: 1.35; }
+.rows .tile-pic { border-radius: 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-bottom: 20px; }
+.head a { font-weight: 700; }
+@media (hover: hover) { .tile > a:hover h3 { color: var(--link); } }
 .techs { display: flex; flex-wrap: wrap; gap: 8px; }
 .techs a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 2px 14px 2px 10px; border: 2px solid var(--line); border-radius: 10px; font-weight: 500; text-decoration: none; }
 .techs .icon { width: 20px; height: 20px; }
@@ -230,6 +247,9 @@ h3.tech { margin: 28px 0 4px; }
 .stage { background: var(--field); color: #fff; display: flex; flex-direction: column; overflow: hidden; }
 .stage header { padding: 20px var(--side) 0; }
 .stage header p { margin: 4px 0 0; }
+.crumb { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin: -8px 0 4px -6px; color: #fff; font-weight: 500; text-decoration: none; }
+.crumb:hover { text-decoration: underline; }
+.facts { margin: 8px 0; color: var(--mute); }
 .pic { flex: 1; min-height: 0; position: relative; }
 .pic svg, .pic img, .pic .sign { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pic img { object-fit: contain; }
@@ -436,7 +456,17 @@ dialog::backdrop { background: rgb(12 22 44 / .6); }
 @media (min-width: 900px) {
   body { font-size: 18px; }
   h2 { font-size: 36px; }
-  .crafts-nav { flex-wrap: wrap; overflow: visible; }
+  #catalogue { grid-template-columns: 264px minmax(0, 1fr); gap: 40px; align-items: start; }
+  .filters { display: block; position: sticky; top: calc(var(--head) + 24px); max-height: calc(100vh - var(--head) - 32px); overflow-y: auto; scrollbar-width: thin; }
+  .crafts-nav { position: static; flex-direction: column; gap: 2px; margin: 14px 0 18px; padding: 0; overflow: visible; }
+  .crafts-nav a, .crafts-nav a:first-child { min-height: 42px; padding: 4px 12px; border: 0; border-radius: 10px; font-size: 17px; font-weight: 500; line-height: 1.2; }
+  .crafts-nav span { flex: 1; }
+  .crafts-nav a:not([aria-current]):hover { background: var(--soft); }
+  .chips.years { gap: 4px; padding-left: 2px; }
+  .chips.years span { flex: 1 0 100%; }
+  .chips.years button { min-width: 38px; min-height: 40px; padding-inline: 4px; }
+  .chips.years button:first-of-type { padding-inline: 8px; }
+  .facts { display: none; }
   #bar { position: sticky; top: 0; z-index: 3; }
   .work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .work .stage { position: sticky; top: var(--head); height: calc(100vh - var(--head)); height: calc(100dvh - var(--head)); }
@@ -466,9 +496,27 @@ dialog::backdrop { background: rgb(12 22 44 / .6); }
   .pupil .at { grid-row: 3; grid-column: 1 / -1; }
 }
 @media (max-width: 720px) {
+  /* Меню внизу, під великим пальцем. На сторінці виробу його немає: там кнопка назад і кроки */
+  body:not(.with-back) { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  #bar { justify-content: space-between; }
+  #bar nav { position: fixed; z-index: 5; inset: auto 0 0; margin: 0; gap: 0; padding: 0 8px env(safe-area-inset-bottom, 0px); background: var(--paper); border-top: 1px solid var(--line); }
+  #bar nav a { flex: 1; display: grid; justify-items: center; align-content: center; gap: 2px; height: 63px; padding: 0; color: var(--mute); font-size: 14px; line-height: 1.2; }
+  #bar nav a[aria-current] { color: var(--link); font-weight: 700; box-shadow: inset 0 3px var(--link); }
+  #bar nav .icon { display: block; }
+  #bar nav:not(:has(a + a)) { display: none; }    /* роль ще не вибрано: ходити нікуди */
+  #bar nav :focus-visible { outline-color: var(--cut); outline-offset: -3px; }
+  body:not(.with-back) #toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .hero.slim { padding-block: 10px 22px; }
+  .band { padding-block: 26px 40px; }
+  .tile h3 { font-size: 22px; }
+  .tiles.small h3 { font-size: 20px; }
+  .rows .tile > a { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }
+  .demo .phone { display: none; }                /* телефон у телефоні зайвий, лишається екран учителя */
+  /* «Готово, далі» завжди під рукою, хоч який довгий крок */
+  .work .leaf > .nav { position: sticky; bottom: 0; z-index: 1; margin-inline: calc(-1 * var(--side)); padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--paper); border-top: 1px solid var(--line); }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; padding-top: 8px; }
   .hero-pic { order: -1; min-height: 0; height: 40vh; margin-inline: calc(-1 * var(--side)); }
-  .front .hero-pic { height: 34vh; min-height: 240px; }
+  .front .hero-pic { height: 28vh; min-height: 200px; }
   .front .row > * { flex: 1 1 100%; }
   .doors li > .go, .doors li > .alt { flex: 1 1 100%; }
   .screen { padding: 18px 14px; }
@@ -488,10 +536,9 @@ dialog::backdrop { background: rgb(12 22 44 / .6); }
   dialog, dialog.wide { width: 100vw; margin: auto 0 0; border-radius: 18px 18px 0 0; max-height: 92dvh; }
   .sheet { padding: 22px 16px calc(22px + env(safe-area-inset-bottom, 0px)); }
 }
+@media (max-height: 640px) { .work .leaf > .nav { position: static; border-top: 0; } }   /* на низькому екрані кнопка затуляла б текст */
 @media (max-width: 480px) {
   #bar { gap: 12px; }
-  #bar:has(nav a + a) .logo b { display: none; }  /* учитель на телефоні: спершу «Класи» й «Вироби» */
-  #bar:has(.enter) nav { visibility: hidden; }    /* гостеві вироби показує сама сторінка */
   .roles { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {

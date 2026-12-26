@@ -6,7 +6,7 @@ import { products, product } from '../products/index.js';
 import { picture } from '../iso.js';
 import { Stage } from '../stage.js';
 import { $, esc, flow, icon, codeOf, plural } from '../ui.js';
-import { technologies, madeWith, techIcon } from '../products/technologies.js';
+import { technologies, madeWith } from '../products/technologies.js';
 import { lessons } from '../theory/index.js';
 import { lessonTile } from './theory.js';
 import { cover, state, stepBar, playIntro } from './cards.js';
@@ -59,20 +59,18 @@ export function start(root, { go, render }) {
         <p>Картки для уроків технологій. До кожного кроку є малюнок, перевірка й застереження, а вчитель бачить увесь клас на одному екрані.</p>
         <div class="row">${current
           ? `<a class="go light" href="#/vyrib/${esc(current.id)}/kroky">${p.done === p.total ? 'Переглянути' : 'Продовжити'}: ${esc(current.title.toLowerCase())}</a><a class="alt" href="#/vhid">Увійти</a>`
-          : '<a class="go light" href="#/vhid">Увійти</a><a class="alt" href="#/vyroby">Спробувати без акаунта</a>'}</div>
+          : '<a class="go light" href="#/vyroby">Переглянути вироби</a><a class="alt" href="#/vhid">Увійти</a>'}</div>
         ${cloud.connected ? `<form class="code" id="code"><label for="class-code">Маєш код класу?</label>
           <span><input id="class-code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" required><button class="alt">До класу</button></span><p class="err" role="alert"></p></form>` : ''}
       </div><div class="hero-pic"></div></section>
 
-    <section class="band"><h2>Що можна зробити</h2>
-      <ul class="tiles crafts">${technologies.map((t) => [t, madeWith(list, t.id)]).filter(([, items]) => items.length).map(([t, items]) => `<li class="tile"><a href="#/vyroby/${t.id}">
-        <div class="tile-pic">${cover(items[0])}</div><div><h3>${techIcon(t)}${t.title}</h3><p>${t.about}</p><p class="mute">${plural(items.length, 'виріб', 'вироби', 'виробів')}</p></div></a></li>`).join('')}</ul>
-      <p><a class="alt" href="#/vyroby">Усі вироби, ${list.length}</a></p></section>
+    <section class="band"><header class="head"><h2>Що можна зробити</h2><a href="#/vyroby">Усі вироби, ${list.length}</a></header>
+      <ul class="tiles rows">${technologies.map((t) => [t, madeWith(list, t.id)]).filter(([, items]) => items.length).map(([t, items]) => `<li class="tile"><a href="#/vyroby/${t.id}">
+        <div class="tile-pic">${cover(items.find((i) => i.id === t.cover) || items[0])}</div><div><h3>${t.title}</h3><p class="mute">${plural(items.length, 'виріб', 'вироби', 'виробів')}</p></div></a></li>`).join('')}</ul></section>
 
-    <section class="band"><h2>Теорія, яку можна помацати</h2>
+    <section class="band"><header class="head"><h2>Теорія, яку можна помацати</h2><a href="#/teoriia">Уся теорія, ${lessons.length}</a></header>
       <p>Чому деталь вийшла коротша? Чому дошка тріснула? Кожен урок відповідає на одне запитання малюнками, а наприкінці ти пробуєш сам.</p>
-      <ul class="tiles">${['pyliannia', 'derevyna', 'sverdlinnia'].map((id) => lessonTile(lessons.find((l) => l.id === id))).join('')}</ul>
-      <p><a class="alt" href="#/teoriia">Уся теорія</a></p></section>
+      <ul class="tiles rows">${['pyliannia', 'derevyna', 'sverdlinnia'].map((id) => lessonTile(lessons.find((l) => l.id === id))).join('')}</ul></section>
 
     <section class="wood"><div class="band">
       <h2>Учитель бачить, де потрібна допомога</h2>

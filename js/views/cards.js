@@ -27,7 +27,7 @@ export const state = (item) => store.progress(item, store.sizesFor(item), store.
 
 export function tile(item) {
   const p = state(item), busyWith = store.started(item.id) && p.done > 0, review = store.review(item.id);
-  const facts = [item.grade, item.material, plural(p.total, 'крок', 'кроки', 'кроків')].filter(Boolean).join(', ');
+  const facts = [item.grade, plural(p.total, 'крок', 'кроки', 'кроків')].filter(Boolean).join(', ');
   return `<li class="tile">
     <a href="#/vyrib/${esc(item.id)}">
       <div class="tile-pic">${cover(item)}</div>

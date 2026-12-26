@@ -36,15 +36,17 @@ const LOGO = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="
 const view = $('#view');
 let leave = null;       // що прибрати, коли йдемо зі сторінки
 
-/** Шапка. back — { href, title } для сторінок, з яких вертаються. */
+/** Шапка, а на телефоні ще й меню внизу екрана. back — { href, title } для сторінок, з яких вертаються. */
 function bar({ back } = {}) {
   const path = location.hash.slice(2);
-  const link = (to, text, here) => `<a href="#/${to}"${here ? ' aria-current="page"' : ''}>${text}</a>`;
+  const link = (to, sign, text, here, only = '') => `<a href="#/${to}"${only && ` class="${only}"`}${here ? ' aria-current="page"' : ''}>${icon(sign)}${text}</a>`;
   const letter = (cloud.me?.name || cloud.user?.name || cloud.user?.email || '?').trim()[0].toUpperCase();
+  const pupil = cloud.user && !cloud.teacher;             // в учня вироби на головній
   $('#bar').innerHTML = `
     <a class="logo" href="#/">${LOGO}<b>Майстерня</b></a>
     ${back ? `<a class="back" href="${back.href}">${icon('back')}<span>${esc(back.title)}</span></a>` : ''}
-    <nav>${cloud.teacher ? link('klasy', 'Класи', /^(klas|$)/.test(path)) : ''}${cloud.teacher || !cloud.user ? link('vyroby', 'Вироби', /^(vyr|redaktor)/.test(path)) : ''}${link('teoriia', 'Теорія', /^teoriia/.test(path))}</nav>
+    <nav aria-label="Розділи">${cloud.teacher ? link('klasy', 'people', 'Класи', /^(klas|$)/.test(path)) : ''}${cloud.user ? '' : link('', 'home', 'Головна', !path, 'phone-only')}${
+      cloud.newcomer ? '' : pupil ? link('', 'things', 'Вироби', /^(vyr|$)/.test(path)) : link('vyroby', 'things', 'Вироби', /^(vyr|redaktor)/.test(path))}${link('teoriia', 'book', 'Теорія', /^teoriia/.test(path))}</nav>
     ${cloud.user ? `<button type="button" class="who" data-who aria-label="Мій профіль">${esc(letter)}</button>`
       : /^(vhid|k\/)/.test(path) ? '' : '<a class="enter" href="#/vhid">Увійти</a>'}`;
   document.body.classList.toggle('with-back', Boolean(back));

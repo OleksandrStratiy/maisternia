@@ -50,7 +50,7 @@ export function productPage(root, { bar }, id, tab = '', classId) {
   root.dataset.tab = tab || 'draw';
   root.innerHTML = `
     <section class="stage">
-      <header><h1>${esc(item.title)}</h1><p></p></header>
+      <header><a class="crumb" href="${home}">${icon('back')}Усі вироби</a><h1>${esc(item.title)}</h1><p></p></header>
       <div class="pic"></div>
       ${!tab && item.looks ? `<div class="seg">${item.looks.map(([name, title]) => `<button type="button" data-look="${name}" aria-pressed="${name === look}">${title}</button>`).join('')}</div>` : ''}
     </section>
@@ -98,8 +98,8 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       ${whose}
       ${design && !given().design ? designs('Вибери дизайн') : ''}
       <h2>${esc(design?.title || item.lead)}</h2>
+      <p class="facts">${esc([item.grade, item.material, plural(p.total, 'крок', 'кроки', 'кроків')].filter(Boolean).join(', '))}</p>
       ${about ? `<p>${esc(about)}</p>` : ''}
-      ${techLinks(item)}
       ${given().design ? '<p class="mute">Цей дизайн робить увесь клас.</p>' : ''}
       <div class="row"><a class="go" href="#/vyrib/${esc(item.id)}/kroky">${fresh ? 'Почати роботу' : p.done === p.total ? 'Переглянути кроки' : `Продовжити: ${esc(p.step.title.toLowerCase())}`}</a>
         ${cloud.teacher && item.mine ? `<a class="alt" href="#/redaktor/${esc(item.id)}">Редагувати</a>` : ''}</div>
@@ -109,7 +109,8 @@ export function productPage(root, { bar }, id, tab = '', classId) {
       ${parts.length ? partsTable(parts) : ''}
       <div class="cols">${item.kit(sizes()).map(([name, list]) => `<div><h3>${name}</h3><ul class="lines">${list.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>
       ${marks()}
-      <p><button type="button" class="alt" data-print>Надрукувати картку</button></p>
+      ${item.tech?.length ? `<h3>Схожі вироби</h3>${techLinks(item)}` : ''}
+      <p class="end"><button type="button" class="alt" data-print>Надрукувати картку</button></p>
       ${item.pattern?.(sizes()) ? '<p class="mute">Шаблони в натуральну величину надрукуються на останній сторінці.</p>' : ''}`;
     fitDrawing();
   }
