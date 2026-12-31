@@ -18,6 +18,14 @@ import kliuchnytsia from './kliuchnytsia.js';
 import doshka from './doshka.js';
 import stilchyk from './stilchyk.js';
 import drit from './drit.js';
+import tanhram from './tanhram.js';
+import peryskop from './peryskop.js';
+import zmii from './zmii.js';
+import viktoryna from './viktoryna.js';
+import tverdaruka from './tverdaruka.js';
+import pidiimach from './pidiimach.js';
+import tarilochka from './tarilochka.js';
+import tkatstvo from './tkatstvo.js';
 import likhtaryk from './likhtaryk.js';
 import organizer from './organizer.js';
 import pidhariache from './pidhariache.js';
@@ -37,7 +45,8 @@ import shkatulka from './shkatulka.js';
 
 const builtIn = [robot, pidstavka, servetnytsia, shkatulka, lampa, brelok, prykrasy, pidhariache, organizer, igrashka, likhtaryk, figurka, strinhart, hodivnytsia, mashynka, labirynt,
   lystivka, korobochka, svitlo, torbynka, chokhol, makrame,
-  nichnyk, hodynnyk, kliuchnytsia, doshka, stilchyk, drit];
+  nichnyk, hodynnyk, kliuchnytsia, doshka, stilchyk, drit,
+  tanhram, peryskop, zmii, viktoryna, tverdaruka, pidiimach, tarilochka, tkatstvo];
 const CACHE = 'maisternia:products';
 
 let own = [];
