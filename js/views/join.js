@@ -3,6 +3,7 @@
 import { cloud } from '../cloud.js';
 import * as store from '../store.js';
 import { $, esc, toast, busy, codeOf, spaced } from '../ui.js';
+import { forgetShots } from './shots.js';
 import { bluePage } from './cards.js';
 import { enterNote } from './enter.js';
 
@@ -27,10 +28,12 @@ export function bindJoin(root, done) {
     error.textContent = '';
     if (code.length !== 6) { error.textContent = 'У коді шість цифр. Він на дошці або у вчителя.'; return; }
     busy($('button', form), async () => {
+      const old = cloud.me?.class?.id;
       const name = await cloud.join(code, form.name.value.trim());
       if (!name) { error.textContent = 'Такого коду немає. Перевір цифри.'; return; }
       remember(null);
       await cloud.refresh();
+      if (old && old !== cloud.me?.class?.id) await forgetShots(old, cloud.user.id);
       await store.pull();
       toast(`Вітаємо в класі ${name}`);
       done();

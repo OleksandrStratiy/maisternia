@@ -10,7 +10,8 @@ import { $, $$, esc, icon, plural } from '../ui.js';
 import { alone, lessons } from '../theory/index.js';
 import { lessonTile } from './theory.js';
 import { joinForm, bindJoin } from './join.js';
-import { state, stepBar, tile, playIntro } from './cards.js';
+import { taskOf, taskState, byDue } from '../tasks.js';
+import { state, stepBar, tile, badge, playIntro } from './cards.js';
 
 const picBox = '<div class="hero-pic"></div>';
 let typed = { at: '', text: '' };      // що шукали й на якій сторінці
@@ -51,15 +52,18 @@ function shelf(list, tech, query) {
 }
 
 export function home(root, { go, render }, techId) {
-  const tech = technology(techId);
+  const tech = cloud.pupil ? undefined : technology(techId);        // учень у класі бачить лише задане, каталогу в нього немає
   const assigned = (cloud.me?.products || []).map((p) => p.id);
   const rank = (item) => (assigned.includes(item.id) ? assigned.indexOf(item.id) : 99);
-  const list = products().filter((p) => !p.own || p.published || p.mine).sort((a, b) => rank(a) - rank(b));
+  const list = products().filter((p) => (cloud.pupil ? taskOf(p.id) : !p.own || p.published || p.mine))
+    .sort((a, b) => (cloud.pupil && byDue(taskOf(a.id), taskOf(b.id))) || rank(a) - rank(b));
+  const kind = (item) => taskState(taskOf(item.id), state(item), store.review(item.id)).kind;
+  const active = cloud.pupil ? list.filter((i) => ['open', 'soon'].includes(kind(i))) : [], past = list.filter((i) => !active.includes(i));
   const guest = !cloud.user, needClass = cloud.me?.role === 'student' && !cloud.me.class;
 
   // Що показати великим: виріб класу, який ще не закінчено, потім той, що вже почали, потім готовий
   const open = list.filter((item) => { const p = state(item); return p.done < p.total; });
-  const current = !cloud.teacher && !needClass && (open.find((i) => assigned.includes(i.id)) || open.find((i) => store.started(i.id))
+  const current = cloud.pupil ? active[0] || list.find((i) => kind(i) === 'done') : !cloud.teacher && !needClass && (open.find((i) => assigned.includes(i.id)) || open.find((i) => store.started(i.id))
     || list.find((i) => assigned.includes(i.id)));
 
   let hero;
@@ -82,11 +86,16 @@ export function home(root, { go, render }, techId) {
     hero = `<section class="hero"><div class="hero-text">
         ${cloud.me?.class ? `<p class="kicker">${esc(cloud.me.name || '')}, ${esc(cloud.me.class.name)}</p>` : ''}
         <h1>${esc(current.title)}</h1>
+        ${badge(current, p)}
         <p>${esc(about)}</p>
         ${fresh ? '' : stepBar(p, { mark: !ready })}
         <div class="row"><a class="go light" href="#/vyrib/${esc(current.id)}${fresh ? '' : '/kroky'}">${fresh ? 'Почати' : ready ? 'Переглянути' : 'Продовжити'}</a></div>
         ${guest ? '<p class="small">Позначки лишаються в цьому браузері. <a href="#/vhid">Увійди</a>, і їх бачитиме вчитель.</p>' : ''}
       </div>${picBox}</section>`;
+  } else if (cloud.pupil) {
+    hero = `<section class="hero slim"><div class="hero-text"><p class="kicker">${esc(cloud.me.name || '')}, ${esc(cloud.me.class.name)}</p>
+      <h1>${list.length ? 'Усі завдання закрито' : 'Завдань поки немає'}</h1>
+      <p>${list.length ? 'Нове завдання з’явиться тут, щойно вчитель його задасть.' : 'Учитель ще не задав виріб. Щойно задасть, він з’явиться тут.'}</p></div></section>`;
   } else if (guest) {
     hero = `<section class="hero slim"><div class="hero-text"><h1>Вироби</h1>
       <p>Без акаунта позначки лишаються в цьому браузері. <a href="#/vhid">Увійди</a>, і їх бачитиме вчитель.</p></div></section>`;
@@ -96,33 +105,38 @@ export function home(root, { go, render }, techId) {
 
   const given = cloud.teacher || tech ? [] : alone(cloud.me?.products), skills = tech ? lessons.filter((l) => l.tech?.includes(tech.id)) : [];
 
+  const group = (title, items) => (items.length ? `<h2>${title}</h2><ul class="tiles small tasks">${items.map(tile).join('')}</ul>` : '');
+  const tasks = group('Завдання', active) + group('Завершені й закриті', past);
   root.innerHTML = `${hero}
     <section class="band">
       ${given.length ? `<h2>Теорія від учителя</h2><ul class="tiles small given">${given.map((l) => lessonTile(l)).join('')}</ul>` : ''}
-      ${tech || cloud.teacher || (guest && !current) ? '' : '<h2>Усі вироби</h2>'}
+      ${cloud.pupil ? tasks : `${tech || cloud.teacher || (guest && !current) ? '' : '<h2>Усі вироби</h2>'}
       <div id="catalogue"><div class="filters">${filters(list, tech)}</div><div class="shelf"><div id="found">${shelf(list, tech, '')}</div>
       ${cloud.teacher ? `<ul class="tiles own"><li class="tile add"><a href="#/redaktor">${icon('plus')}<span>Додати свій виріб: фото кроків, перевірки, критерії</span></a></li></ul>` : ''}
-      ${skills.length ? `<h2 class="next">Теорія</h2><ul class="tiles small">${skills.map((l) => lessonTile(l)).join('')}</ul>` : ''}</div></div>
+      ${skills.length ? `<h2 class="next">Теорія</h2><ul class="tiles small">${skills.map((l) => lessonTile(l)).join('')}</ul>` : ''}</div></div>`}
     </section>`;
 
-  const panel = $('#catalogue', root), search = $('#search', root);
-  search.value = typed.at === location.hash ? typed.text : '';       // звірка з базою перемальовує сторінку, слово лишається
-  const refresh = () => {
-    typed = { at: location.hash, text: search.value };
-    $('#found', root).innerHTML = shelf(list, tech, search.value);
-    for (const b of $$('.years button', root)) b.setAttribute('aria-pressed', Number(b.dataset.year) === year);
-  };
-  if (search.value) refresh();
-  search.addEventListener('input', refresh);
-  panel.addEventListener('click', (e) => {
-    const button = e.target.closest('[data-year]');
-    if (!button) return;
-    year = Number(button.dataset.year);
-    refresh();
-    $(`.years [data-year="${year}"]`, panel).focus();
-  });
-  const strip = $('.crafts-nav', panel), here = $('[aria-current]', strip);
-  strip.scrollLeft = here.offsetLeft - (strip.clientWidth - here.offsetWidth) / 2;
+  if (!cloud.pupil) catalogue();
+  function catalogue() {
+    const panel = $('#catalogue', root), search = $('#search', root);
+    search.value = typed.at === location.hash ? typed.text : '';       // звірка з базою перемальовує сторінку, слово лишається
+    const refresh = () => {
+      typed = { at: location.hash, text: search.value };
+      $('#found', root).innerHTML = shelf(list, tech, search.value);
+      for (const b of $$('.years button', root)) b.setAttribute('aria-pressed', Number(b.dataset.year) === year);
+    };
+    if (search.value) refresh();
+    search.addEventListener('input', refresh);
+    panel.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-year]');
+      if (!button) return;
+      year = Number(button.dataset.year);
+      refresh();
+      $(`.years [data-year="${year}"]`, panel).focus();
+    });
+    const strip = $('.crafts-nav', panel), here = $('[aria-current]', strip);
+    strip.scrollLeft = here.offsetLeft - (strip.clientWidth - here.offsetWidth) / 2;
+  }
 
   bindJoin(root, () => go('#/'));
   const offSync = store.onSync(render);

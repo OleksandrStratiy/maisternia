@@ -242,6 +242,33 @@ h3.tech { margin: 28px 0 4px; }
 .steps i.now { background: var(--now, var(--ink)); }
 .steps i.gap { margin-left: 7px; }
 
+/* Завдання: термін, «Завершено», «Закрито» */
+.badge { display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin: 6px 0; padding: 4px 12px; border-radius: 8px; background: var(--soft); color: var(--ink); font-size: 16px; font-weight: 700; line-height: 1.3; }
+.badge .icon { width: 18px; height: 18px; stroke-width: 3; }
+.badge.soon { background: var(--wood); color: var(--woodink); }
+.badge.done, .badge.graded { background: var(--field); color: #fff; }
+.badge.closed { background: var(--mute); color: var(--paper); }
+.tiles .badge, .hero .badge { font-size: 16px; }
+.hero .badge.done { background: #fff; color: #17429d; }
+.tasks + h2 { margin: 44px 0 20px; }
+.tasks .tile:has(.badge.closed) .tile-pic { filter: grayscale(1); opacity: .6; }
+.leaf > .badge { margin: 0 0 14px; }
+
+/* Фото робіт */
+#shots { margin: 22px 0 0; }
+#shots:empty { display: none; }
+#shots h3 { margin-top: 0; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; margin: 16px 0; }
+.shots img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: var(--soft); }
+.shots small { display: block; margin-top: 6px; line-height: 1.3; }
+.shots button:not(.text) { width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.shots button b { display: block; margin-top: 8px; }
+.shoot { position: relative; cursor: pointer; }
+.shoot input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.shoot:focus-within { outline: 3px solid var(--cut); outline-offset: 2px; }
+.cam { display: flex; align-items: center; gap: 5px; }
+.cam .icon { width: 18px; height: 18px; }
+
 /* ------------------------------------------------------- сторінка виробу --- */
 
 .stage { background: var(--field); color: #fff; display: flex; flex-direction: column; overflow: hidden; }

@@ -5,31 +5,12 @@ import { technologies } from '../products/technologies.js';
 import { cloud } from '../cloud.js';
 import { product, loadProducts } from '../products/index.js';
 import { emptyBody } from '../products/custom.js';
+import { shrink } from '../photo.js';
 import { $, $$, esc, icon, toast, ask, busy } from '../ui.js';
 
-const PHOTO_SIDE = 1400;     // більший бік фото після стиснення, пікселів
-const PHOTO_LIMIT = 1.4e6;   // база не бере фото, важчі за 1,5 МБ
 const lines = (text) => text.split('\n').map((s) => s.trim()).filter(Boolean);
 const newStep = () => ({ id: `s${Math.random().toString(36).slice(2, 8)}`, title: '', text: '', photo: '', checks: [], teacher: false, warn: '' });
 const photosOf = (body) => [body.cover, body.drawing, ...body.steps.map((s) => s.photo)].filter(Boolean);
-
-/** Фото з телефона важить кілька мегабайтів: зменшуємо до 100–300 КБ. */
-async function shrink(file) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const k = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * k);
-  canvas.height = Math.round(bitmap.height * k);
-  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const pack = (type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-  let blob;
-  for (const quality of [.82, .6, .4]) {
-    blob = await pack('image/webp', quality);
-    if (blob?.type !== 'image/webp') blob = await pack('image/jpeg', quality);     // Safari не вміє записувати webp
-    if (blob.size < PHOTO_LIMIT) break;
-  }
-  return blob;
-}
 
 export function editor(root, { go, bar }, id) {
   const item = id && product(id);

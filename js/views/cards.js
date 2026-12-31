@@ -4,7 +4,8 @@ import { cloud } from '../cloud.js';
 import * as store from '../store.js';
 import { products } from '../products/index.js';
 import { picture } from '../iso.js';
-import { esc, plural } from '../ui.js';
+import { taskOf, taskState } from '../tasks.js';
+import { esc, icon, plural } from '../ui.js';
 
 /** Смужка поступу: стільки поділок, скільки кроків. */
 export function stepBar({ steps, states, index }, { mark = true } = {}) {
@@ -25,6 +26,12 @@ export const bluePage = (html) => `<section class="hero single"><div class="hero
 /** Поступ учня на цьому пристрої: кроки, скільки зроблено, де зупинився. */
 export const state = (item) => store.progress(item, store.sizesFor(item), store.work(item.id), store.review(item.id));
 
+/** Позначка завдання: термін, «Закрито», «Завершено». Для гостя й учителя порожня. */
+export function badge(item, p = state(item)) {
+  const task = taskOf(item.id), { kind, text } = task ? taskState(task, p, store.review(item.id)) : {};
+  return text ? `<p class="badge ${kind}">${['graded', 'done'].includes(kind) ? icon('check') : kind === 'closed' ? icon('lock') : ''}${esc(text)}</p>` : '';
+}
+
 export function tile(item) {
   const p = state(item), busyWith = store.started(item.id) && p.done > 0, review = store.review(item.id);
   const facts = [item.grade, plural(p.total, 'крок', 'кроки', 'кроків')].filter(Boolean).join(', ');
@@ -34,7 +41,8 @@ export function tile(item) {
       <div>
         <h3>${esc(item.title)}</h3>
         <p class="mute">${esc(facts)}</p>
-        ${busyWith ? `${stepBar(p, { mark: false })}<p class="mute">${review.grade ? `Оцінка ${review.grade}` : p.done === p.total ? 'Усі кроки зроблено' : `Зроблено ${p.done} з ${p.total}`}</p>` : ''}
+        ${taskOf(item.id) ? `${badge(item, p)}${busyWith && p.done < p.total ? `${stepBar(p, { mark: false })}<p class="mute">Зроблено ${p.done} з ${p.total}</p>` : ''}`
+        : busyWith ? `${stepBar(p, { mark: false })}<p class="mute">${review.grade ? `Оцінка ${review.grade}` : p.done === p.total ? 'Усі кроки зроблено' : `Зроблено ${p.done} з ${p.total}`}</p>` : ''}
       </div>
     </a>
     ${cloud.teacher && item.mine ? `<p class="tile-own">${!item.published ? '<b>Чернетка</b>' : item.shared ? 'Бачать усі' : 'Бачать ваші учні'} <a href="#/redaktor/${esc(item.id)}">Редагувати</a></p>` : ''}

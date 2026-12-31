@@ -8,6 +8,8 @@ import { stepState } from '../store.js';
 import { lessons, alone, THEORY } from '../theory/index.js';
 import { giveAlone } from './theory.js';
 import { $, $$, esc, icon, toast, ask, busy, explain, openDialog, plural, ago, spaced } from '../ui.js';
+import { taskDialog, taskNote, assign, unassign } from './assign.js';
+import { shotFrame, gallery, hang, stepTitle, when, forgetShots } from './shots.js';
 import qrcode from '../../lib/qrcode.js';
 
 const site = () => location.origin + location.pathname;
@@ -45,7 +47,7 @@ export function pupilRow(r, n, item, steps, design = '') {
   return `<button type="button" class="pupil" data-user="${r.user_id}">
     <span class="name">${esc(r.name)}${design && `<small>${esc(design)}</small>`}</span>
     <span class="cells">${steps.map((s, i) => `<i class="${r.call_step === s.id ? 'ask' : r.step === s.id && !states[i].ready ? 'now' : states[i].ready ? 'done' : ''}${i && steps[i - 1].stage !== s.stage ? ' gap' : ''}"></i>`).join('')}</span>
-    <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : esc(numbered(steps, r.step)) || 'Ще не розпочато'}</span>
+    <span class="at">${r.grade ? `<b>Оцінка ${r.grade}</b>` : r.finished ? '<b>Готово, поставте оцінку</b>' : esc(numbered(steps, r.step)) || 'Ще не розпочато'}${r.photos?.length ? `<small class="cam">${icon('camera')}${r.photos.length} фото</small>` : ''}</span>
     <span class="seen" data-seen="${n}">${ago(r.seen_ago)}</span></button>`;
 }
 
@@ -101,8 +103,15 @@ export function classPage(root, { go, bar }, id, tab = '') {
 
     leaf.innerHTML = `
       ${list.length > 1 ? `<div class="chips">${list.map((p) => `<button type="button" data-product="${esc(p.item.id)}" aria-pressed="${p === now}">${esc(p.item.title)}</button>`).join('')}</div>` : ''}
+      <p class="row task" id="task-line"></p>
       <div id="board"><p class="wait">Дивлюся, хто на якому кроці…</p></div>`;
     const board = $('#board', leaf);
+
+    const taskLine = () => {
+      const task = group.products.find((p) => p.id === now.item.id);
+      $('#task-line', leaf).innerHTML = `<span>${esc(taskNote(task))}</span><button type="button" class="text" data-task>Термін і фото</button>`;
+    };
+    taskLine();
 
     async function load() {
       clearTimeout(timer);
@@ -132,6 +141,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
       shown = key;
 
       const calls = rows.filter((r) => r.call_step).sort((x, y) => y.call_ago - x.call_ago), finished = rows.filter((r) => r.finished).length;
+      const shots = rows.reduce((sum, r) => sum + (r.photos?.length || 0), 0);
       // Дизайни різні — етапи не збігаються, тому їх над клітинками не пишемо
       const made = new Set(rows.map((r) => design(r)?.id)), mixed = now.item.designs && (made.size !== 1 || made.has(undefined));
       const cells = (r) => (mixed ? steps(r).map((s) => ({ ...s, stage: '' })) : steps(r)), own = (r) => (now.params?.design ? '' : design(r)?.title);
@@ -141,7 +151,8 @@ export function classPage(root, { go, bar }, id, tab = '') {
         : `
         ${calls.length ? `<h2>${plural(calls.length, 'учень чекає', 'учні чекають', 'учнів чекають')} на вас</h2>
           <ul class="calls">${calls.map(call).join('')}</ul>` : ''}
-        <h2>${plural(rows.length, 'учень', 'учні', 'учнів')}${finished ? `, ${plural(finished, 'завершив', 'завершили', 'завершили')}` : ''}</h2>
+        <div class="spread"><h2>${plural(rows.length, 'учень', 'учні', 'учнів')}${finished ? `, ${plural(finished, 'завершив', 'завершили', 'завершили')}` : ''}</h2>
+          ${shots ? `<button type="button" class="alt" data-gallery>${icon('camera')}Фото робіт, ${shots}</button>` : ''}</div>
         <div class="grid">${stageHead(cells(rows[0]))}${rows.map((r, n) => pupilRow({ ...r, seen_ago: since(r.seen_ago) }, n, now.item, cells(r), own(r))).join('')}</div>`;
       if (opened && $('dialog')) fillPupil();
     }
@@ -169,6 +180,21 @@ export function classPage(root, { go, bar }, id, tab = '') {
       const dialog = openDialog(`<h2>Що виправити?</h2><p>${esc(r.name)} побачить це на своєму кроці. Можна нічого не писати, якщо пояснили на місці.</p>
         <form id="redo"><label for="redo-note" class="wide-label">Пояснення<textarea id="redo-note" rows="3" maxlength="300"></textarea></label><button class="go">Надіслати</button></form>`);
       $('#redo', dialog).onsubmit = (e) => { e.preventDefault(); const note = $('#redo-note', dialog).value; dialog.close(); answer(userId, false, note); };
+    }
+
+    /** Усі фото одразу: після уроку зручно пройтися по них і відкрити картку учня. */
+    function photos() {
+      const dialog = openDialog(`<h2>${esc(now.item.title)}: фото робіт</h2><ul class="shots">${gallery(rows, steps)}</ul>
+        <p class="end"><button type="button" class="alt red" data-wipe>Видалити всі фото</button></p>`, { wide: true });
+      hang(dialog);
+      dialog.addEventListener('click', async (e) => {
+        const button = e.target.closest('button');
+        if (button?.dataset.user) { dialog.close(); openPupil(button.dataset.user); }
+        else if (button && 'wipe' in button.dataset) {
+          const paths = rows.flatMap((r) => r.photos.map((s) => s.path));
+          if (await ask('Видалити всі фото?', 'Зникнуть усі фото учнів за цей виріб, і в них також. Повернути їх не можна.', 'Видалити')) busy(button, async () => { await cloud.deleteShots(paths); dialog.close(); toast('Фото видалено'); stamp = ''; load(); });
+        }
+      });
     }
 
     let sheet = null, marks = null;
@@ -201,6 +227,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
         <p>${title ? `Дизайн «${esc(title)}». ` : ''}${at >= 0 ? `Крок ${at + 1} з ${all.length}: ${esc(all[at].title)}. Останні зміни: ${ago(since(r.seen_ago))}${r.seen_ago >= 60 ? ' тому' : ''}.` : 'Цей виріб ще не розпочато.'}</p>
         ${r.call_step ? `<div class="check calling">${icon('hand')}<p><b>Чекає на перевірку</b>${esc(all.find((s) => s.id === r.call_step)?.teacher?.text || '')}</p>
           <button type="button" class="go" data-ok="${r.user_id}">Перевірено</button><button type="button" class="alt" data-redo="${r.user_id}">Переробити</button></div>` : ''}
+        ${r.photos?.length ? `<ul class="shots">${r.photos.map((s, n) => `<li><a target="_blank" rel="noopener">${shotFrame(s.path, `Фото ${n + 1}`)}</a><small>${esc(stepTitle(all, s.path))}<br>${when(s.at)}</small></li>`).join('')}</ul>` : ''}
         <div class="cols"><div>
           <h3>Оцінка</h3>
           ${now.item.criteria.map((c, n) => `<div class="mark"><span>${esc(c[0])}<small>${self[n] ? `учень поставив собі ${esc(self[n])}` : esc(c[1])}</small></span>
@@ -214,6 +241,7 @@ export function classPage(root, { go, bar }, id, tab = '') {
             return `<li class="step-line${st.ready ? ' done' : ''}"><span>${i + 1}. ${esc(s.title)}${st.redo ? '<small>на доробці</small>' : byHand ? '<small>позначено на пристрої учня</small>' : ''}</span>
               ${s.teacher ? `<label class="tiny"><input type="checkbox" data-step="${esc(s.id)}"${r.checks[s.id]?.ok ? ' checked' : ''}>перевірено</label>` : ''}</li>`;
           }).join('')}</ul></div></div>`;
+      hang(box);
     }
 
     function onPupil(e) {
@@ -248,11 +276,14 @@ export function classPage(root, { go, bar }, id, tab = '') {
         for (const b of button.parentElement.children) b.setAttribute('aria-pressed', b === button);
         rows = null;
         stamp = '';
+        taskLine();
         load();
       } else if (d.ok) answer(d.ok, true);
       else if (d.redo) redo(d.redo);
       else if (d.user) openPupil(d.user);
       else if ('poster' in d) showQr();
+      else if ('task' in d) taskDialog(group, now.item, taskLine);
+      else if ('gallery' in d) photos();
     };
     leaf.addEventListener('click', onClick);
     const wake = () => { if (!document.hidden) load(); };
@@ -294,11 +325,11 @@ export function classPage(root, { go, bar }, id, tab = '') {
       else if (d.rename) { const m = members[d.rename]; rename('Ім’я учня', m.name, 60, async (name) => { await cloud.renameMember(m.user_id, name); load(); }); }
       else if (d.remove) {
         const m = members[d.remove];
-        if (await ask('Прибрати учня?', `${m.name} більше не буде в класі ${group.name}. Зроблене лишиться, і учень зможе повернутися за кодом.`, 'Прибрати')) busy(button, async () => { await cloud.removeMember(m.user_id); load(); });
+        if (await ask('Прибрати учня?', `${m.name} більше не буде в класі ${group.name}. Позначки лишаться, і учень зможе повернутися за кодом, а фото його робіт видаляться.`, 'Прибрати')) busy(button, async () => { await forgetShots(id, m.user_id); await cloud.removeMember(m.user_id); load(); });
       } else if ('className' in d) rename('Назва класу', group.name, 40, async (name) => { await cloud.changeClass(id, { name }); go(`#/klas/${id}/uchni`); });
       else if ('archive' in d) busy(button, async () => { await cloud.changeClass(id, { archived: !group.archived }); toast(group.archived ? 'Клас повернуто' : 'Клас в архіві, код більше не діє'); go('#/klasy'); });
       else if ('delete' in d) {
-        if (await ask('Видалити клас?', `Клас ${group.name}, список учнів, перевірки й оцінки зникнуть, повернути їх не можна. Якщо клас просто випустився, краще відправити в архів.`, 'Видалити')) busy(button, async () => { await cloud.deleteClass(id); go('#/klasy'); });
+        if (await ask('Видалити клас?', `Клас ${group.name}, список учнів, перевірки, оцінки й фото робіт зникнуть, повернути їх не можна. Якщо клас просто випустився, краще відправити в архів.`, 'Видалити')) busy(button, async () => { const shots = await cloud.shots(id); if (shots.length) await cloud.deleteShots(shots.map((s) => s.path)); await cloud.deleteClass(id); go('#/klasy'); });
       }
     });
     load();
@@ -307,18 +338,28 @@ export function classPage(root, { go, bar }, id, tab = '') {
   // ================================================================ Вироби ===
 
   function making(leaf) {
-    leaf.innerHTML = `<h2>Що робить клас</h2><p>Увімкнені вироби учні бачать першими. Решта каталогу їм теж доступна.</p>
+    leaf.innerHTML = `<div id="tasks"></div>
+      <h2>Каталог</h2><p>Учні бачать лише ввімкнені вироби.</p>
       ${sections(products().filter((p) => !p.own || p.published)).map(([t, items]) => `<h3 class="tech">${techIcon(t)}${t.title}</h3><ul class="lines">${items.map((item) => {
         const on = group.products.find((p) => p.id === item.id);
         return `<li class="spread"><label class="switch"><input type="checkbox" data-does="${esc(item.id)}"${on ? ' checked' : ''}><span>${esc(item.title)}<small>${esc(item.summary ? item.summary({ ...item.defaults, ...on?.params }) : item.grade)}</small></span></label>
           <a class="text" href="#/vyrib/${esc(item.id)}/klas/${id}">${item.sizes.length ? 'Розміри й заготовки' : 'Відкрити'}</a></li>`;
       }).join('')}</ul>`).join('')}`;
+    const tasks = () => {
+      const given = group.products.map((task) => [task, product(task.id)]).filter(([, item]) => item);
+      $('#tasks', leaf).innerHTML = `<h2>Задано класу</h2>${given.length ? `<ul class="lines">${given.map(([task, item]) => `<li class="spread"><span><b>${esc(item.title)}</b><br><small>${esc(taskNote(task))}</small></span>
+        <button type="button" class="alt" data-task="${esc(item.id)}">Термін і фото</button></li>`).join('')}</ul>` : '<p>Поки нічого. Увімкніть виріб у каталозі, і він з’явиться в учнів.</p>'}`;
+    };
+    tasks();
+    leaf.addEventListener('click', (e) => { const { task } = e.target.closest('button')?.dataset || {}; if (task) taskDialog(group, product(task), tasks); });
     leaf.addEventListener('change', (e) => {
       const pid = e.target.dataset.does;
       if (!pid) return;
+      const item = product(pid), on = e.target.checked;
       busy(e.target, async () => {
-        try { await (e.target.checked ? cloud.openProduct(id, pid) : cloud.closeProduct(id, pid)); } catch (error) { e.target.checked = !e.target.checked; throw error; }
-        toast(e.target.checked ? `${group.name} робить: ${product(pid).title}` : 'Вимкнено');
+        try { if (on) await assign(group, item); else if (!await unassign(group, item)) { e.target.checked = true; return; } } catch (error) { e.target.checked = !on; throw error; }
+        tasks();
+        if (on) toast(`${group.name} робить: ${item.title}`, { label: 'Термін і фото', run: () => taskDialog(group, item, tasks) }); else toast('Вимкнено');
       });
     });
   }

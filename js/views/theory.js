@@ -5,6 +5,7 @@ import * as store from '../store.js';
 import { picture } from '../iso.js';
 import { product, products } from '../products/index.js';
 import { lessons, lesson, coverScene, frameScene, advised, alone, choose, chosen, passed, pass } from '../theory/index.js';
+import { taskOf } from '../tasks.js';
 import { runTask } from '../theory/task.js';
 import { Stage } from '../stage.js';
 import { $, $$, esc, flow, icon, busy, explain, toast } from '../ui.js';
@@ -41,7 +42,7 @@ function shelf(root, { render }) {
 
 function lessonPage(root, { bar }, l, item) {
   const back = item ? { href: `#/vyrib/${item.id}${item.id === lessonPage.steps ? '/kroky' : ''}`, title: item.title } : { href: '#/teoriia', title: 'Теорія' };
-  const count = l.frames.length, needed = products().filter((p) => (!p.own || p.published) && advised(p).includes(l));
+  const count = l.frames.length, needed = products().filter((p) => (cloud.pupil ? taskOf(p.id) : !p.own || p.published) && advised(p).includes(l));
   let at = 0, on = false, stage = null;
   bar({ back });
   root.className = 'work theory';

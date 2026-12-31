@@ -3,6 +3,7 @@
 import { cloud } from './cloud.js';
 import * as store from './store.js';
 import { loadProducts, forgetProducts, products } from './products/index.js';
+import { forgetShots } from './views/shots.js';
 import { $, esc, icon, toast, openDialog, busy, explain } from './ui.js';
 import { start } from './views/start.js';
 import { enter, role, signIn } from './views/enter.js';
@@ -46,7 +47,7 @@ function bar({ back } = {}) {
     <a class="logo" href="#/">${LOGO}<b>Майстерня</b></a>
     ${back ? `<a class="back" href="${back.href}">${icon('back')}<span>${esc(back.title)}</span></a>` : ''}
     <nav aria-label="Розділи">${cloud.teacher ? link('klasy', 'people', 'Класи', /^(klas|$)/.test(path)) : ''}${cloud.user ? '' : link('', 'home', 'Головна', !path, 'phone-only')}${
-      cloud.newcomer ? '' : pupil ? link('', 'things', 'Вироби', /^(vyr|$)/.test(path)) : link('vyroby', 'things', 'Вироби', /^(vyr|redaktor)/.test(path))}${link('teoriia', 'book', 'Теорія', /^teoriia/.test(path))}</nav>
+      cloud.newcomer ? '' : pupil ? link('', 'things', cloud.pupil ? 'Завдання' : 'Вироби', /^(vyr|$)/.test(path)) : link('vyroby', 'things', 'Вироби', /^(vyr|redaktor)/.test(path))}${link('teoriia', 'book', 'Теорія', /^teoriia/.test(path))}</nav>
     ${cloud.user ? `<button type="button" class="who" data-who aria-label="Мій профіль">${esc(letter)}</button>`
       : /^(vhid|k\/)/.test(path) ? '' : '<a class="enter" href="#/vhid">Увійти</a>'}`;
   document.body.classList.toggle('with-back', Boolean(back));
@@ -108,7 +109,7 @@ function profile() {
       });
     }
     if (button && 'leave' in button.dataset) {
-      busy(button, async () => { await cloud.leave(); await cloud.refresh(); dialog.close(); render(); toast('Ти більше не в класі'); });
+      busy(button, async () => { await forgetShots(me.class.id, user.id); await cloud.leave(); await cloud.refresh(); dialog.close(); render(); toast('Ти більше не в класі'); });
     }
   });
 }
@@ -175,6 +176,11 @@ async function sync() {
 document.addEventListener('visibilitychange', sync);
 // На головній учень чекає, поки вчитель вибере виріб для класу
 setInterval(() => { if (/^#?\/?$/.test(location.hash)) sync(); }, 30000);
+// На сторінці виробу лише питаємо, чи не змінив учитель термін або фото: решту питає сама сторінка
+setInterval(async () => {
+  if (document.hidden || !cloud.pupil || !/^#\/vyrib\//.test(location.hash) || document.querySelector('dialog')) return;
+  try { if (await cloud.refresh()) render(); } catch (error) { if (!error.offline) console.error(error); }
+}, 60000);
 
 boot();
 

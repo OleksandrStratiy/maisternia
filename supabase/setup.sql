@@ -92,6 +92,10 @@ create table if not exists public.ws_class_products (
   opened_at  timestamptz not null default now(),
   primary key (class_id, product_id)
 );
+-- Завдання: до якого дня здати (той день ще робочий), чи закрито вручну, чи може учень надсилати фото.
+alter table public.ws_class_products add column if not exists due_on date;
+alter table public.ws_class_products add column if not exists closed boolean not null default false;
+alter table public.ws_class_products add column if not exists photos boolean not null default false;
 
 -- Робота учня: на якому кроці, що позначив, чи кличе вчителя.
 create table if not exists public.ws_works (
@@ -176,6 +180,31 @@ as $$
     where bucket_id = 'ws-photos' and name like auth.uid()::text || '/%'
   );
 $$;
+
+-- Чи можна учневі додати ще одне фото роботи. Шлях: клас/учень/виріб/крок_випадкове.webp
+-- Лише у своєму класі, лише поки вчитель дозволив фото і проєкт відкритий,
+-- до 6 фото на виріб і до 1500 на всіх учнів одного вчителя.
+create or replace function ws_private.may_add_shot(p_name text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select array_length(storage.foldername(p_name), 1) = 3
+    and (storage.foldername(p_name))[1] = ws_private.my_class()::text
+    and (storage.foldername(p_name))[2] = auth.uid()::text
+    and exists (
+      select 1 from public.ws_class_products cp
+      where cp.class_id = ws_private.my_class() and cp.product_id = (storage.foldername(p_name))[3]
+        and cp.photos and not cp.closed
+        and (cp.due_on is null or cp.due_on >= (now() at time zone 'Europe/Kyiv')::date))
+    and 6 > (
+      select count(*) from storage.objects o
+      where o.bucket_id = 'ws-shots' and o.name like array_to_string(storage.foldername(p_name), '/') || '/%')
+    and 1500 > (
+      select count(*) from storage.objects o
+      where o.bucket_id = 'ws-shots' and split_part(o.name, '/', 1) in (
+        select c.id::text from public.ws_classes c where c.teacher_id = ws_private.my_teacher()));
+$$;
+revoke all on function ws_private.may_add_shot(text) from public;
+grant execute on function ws_private.may_add_shot(text) to authenticated;
 
 do $$
 declare
@@ -355,7 +384,8 @@ as $$
     'name',  coalesce(m.name, p.name),
     'class', case when c.id is null then null else jsonb_build_object('id', c.id, 'name', c.name) end,
     'products', coalesce((
-      select jsonb_agg(jsonb_build_object('id', cp.product_id, 'params', cp.params) order by cp.opened_at desc)
+      select jsonb_agg(jsonb_build_object('id', cp.product_id, 'params', cp.params,
+                                          'due', cp.due_on, 'closed', cp.closed, 'photos', cp.photos) order by cp.opened_at desc)
       from public.ws_class_products cp where cp.class_id = c.id
     ), '[]'::jsonb)
   )
@@ -416,7 +446,14 @@ end $$;
 create or replace function public.ws_board(p_class uuid, p_product text, p_stamp text default '') returns jsonb
 language sql stable security invoker set search_path = ''
 as $$
-  with pupils as (
+  with shots as (       -- фото учнів; які з них видно, вирішують правила сховища
+    select split_part(o.name, '/', 2) as user_id,
+           jsonb_agg(jsonb_build_object('path', o.name, 'at', o.created_at) order by o.created_at desc) as list
+    from storage.objects o
+    where o.bucket_id = 'ws-shots' and o.name like p_class::text || '/%' and split_part(o.name, '/', 3) = p_product
+    group by 1
+  ),
+  pupils as (
     select m.user_id, m.name,
            coalesce(w.step, '') as step, coalesce(w.done, 0) as done, coalesce(w.total, 0) as total,
            coalesce(w.state, '{}'::jsonb) as state,
@@ -427,10 +464,12 @@ as $$
            extract(epoch from now() - w.updated_at)::integer as seen_ago,
            w.finished_at is not null as finished,
            coalesce(r.checks, '{}'::jsonb) as checks, r.points, r.grade, coalesce(r.note, '') as note,
-           concat_ws('|', m.user_id, m.name, w.updated_at, r.updated_at) as version
+           coalesce(s.list, '[]'::jsonb) as photos,
+           concat_ws('|', m.user_id, m.name, w.updated_at, r.updated_at, s.list) as version
     from public.ws_members m
     left join public.ws_works   w on w.user_id = m.user_id and w.product_id = p_product
     left join public.ws_reviews r on r.user_id = m.user_id and r.product_id = p_product and r.class_id = m.class_id
+    left join shots s on s.user_id = m.user_id::text
     where m.class_id = p_class
   ),
   stamp as (
@@ -441,6 +480,17 @@ as $$
       'rows',  (select coalesce(jsonb_agg(to_jsonb(p) - 'version' order by p.name), '[]'::jsonb) from pupils p)
     ) end
   from stamp;
+$$;
+
+-- Фото робіт: учень отримає лише свої, учитель — фото своїх класів. Без p_product і p_user — усі, що видно.
+create or replace function public.ws_shots(p_class uuid, p_product text default null, p_user uuid default null) returns jsonb
+language sql stable security invoker set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('path', o.name, 'at', o.created_at) order by o.created_at desc), '[]'::jsonb)
+  from storage.objects o
+  where o.bucket_id = 'ws-shots' and o.name like p_class::text || '/%'
+    and (p_user is null or split_part(o.name, '/', 2) = p_user::text)
+    and (p_product is null or split_part(o.name, '/', 3) = p_product);
 $$;
 
 -- Скільки учнів у кожному класі й скільки з них зараз чекають.
@@ -456,7 +506,8 @@ as $$
        left join public.ws_reviews r on r.user_id = w.user_id and r.product_id = w.product_id and r.class_id = c.id
       where m.class_id = c.id
         and coalesce((r.checks -> w.call_step ->> 'at')::timestamptz, '-infinity') < w.call_at),
-    coalesce((select jsonb_agg(jsonb_build_object('id', p.product_id, 'params', p.params) order by p.opened_at desc)
+    coalesce((select jsonb_agg(jsonb_build_object('id', p.product_id, 'params', p.params,
+                                               'due', p.due_on, 'closed', p.closed, 'photos', p.photos) order by p.opened_at desc)
        from public.ws_class_products p where p.class_id = c.id), '[]'::jsonb)
   from public.ws_classes c
   where c.teacher_id = (select auth.uid())
@@ -508,7 +559,7 @@ declare
 begin
   for f in select p.oid::regprocedure from pg_proc p
            where p.pronamespace = 'public'::regnamespace
-             and p.proname in ('ws_me', 'ws_register', 'ws_join', 'ws_board', 'ws_class_list', 'ws_check', 'ws_new_class') loop
+             and p.proname in ('ws_me', 'ws_register', 'ws_join', 'ws_board', 'ws_shots', 'ws_class_list', 'ws_check', 'ws_new_class') loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
@@ -533,8 +584,28 @@ create policy "майстерня: фото видаляє автор" on storag
   using (bucket_id = 'ws-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 
+-- ---------------------------------------------------------------------
+-- 6. ФОТО РОБІТ УЧНІВ
+--    Сховище закрите: відкрити фото може лише сам учень і вчитель його класу,
+--    і лише за тимчасовим посиланням. Папки: клас/учень/виріб.
+-- ---------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('ws-shots', 'ws-shots', false, 409600, array['image/jpeg', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "майстерня: фото роботи, додавання" on storage.objects for insert to authenticated
+  with check (bucket_id = 'ws-shots' and ws_private.may_add_shot(name));
+create policy "майстерня: фото роботи, перегляд" on storage.objects for select to authenticated
+  using (bucket_id = 'ws-shots' and ((storage.foldername(name))[2] = (select auth.uid())::text
+         or (storage.foldername(name))[1] in (select c::text from ws_private.my_classes() c)));
+create policy "майстерня: фото роботи, видалення" on storage.objects for delete to authenticated
+  using (bucket_id = 'ws-shots' and ((storage.foldername(name))[2] = (select auth.uid())::text
+         or (storage.foldername(name))[1] in (select c::text from ws_private.my_classes() c)));
+
+
 -- Готово: перевіряємо, що функції працюють, і просимо API перечитати таблиці.
-do $$ begin perform ws_private.may_add_photo(), public.ws_me(); end $$;
+do $$ begin perform ws_private.may_add_photo(), ws_private.may_add_shot('a/b/c/d'), public.ws_me(); end $$;
 notify pgrst, 'reload schema';
 
 select 'Готово. Таблиць майстерні: ' || count(*) as "Майстерня"

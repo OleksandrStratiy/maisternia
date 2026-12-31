@@ -1,7 +1,7 @@
 // cloud.js: усе спілкування з Supabase в одному місці.
 //
 //   cloud.user   хто увійшов: { id, email, name } або null
-//   cloud.me     ким він є в майстерні: { role, admin, name, class: { id, name }, products: [{ id, params }] }
+//   cloud.me     ким він є в майстерні: { role, admin, name, class: { id, name }, products: [{ id, params, due, closed, photos }] }
 //                role: 'student', 'teacher' або null, якщо людина ще не вибрала
 //   cloud.setup  true, якщо таблиць у базі ще немає
 
@@ -15,7 +15,7 @@ function origin(address) {
 const URL_ = origin(SUPABASE_URL), KEY = SUPABASE_KEY.trim();
 const client = URL_ && KEY && window.supabase ? window.supabase.createClient(URL_, KEY) : null;
 
-const BUCKET = 'ws-photos';
+const BUCKET = 'ws-photos', SHOTS = 'ws-shots';                      // фото кроків від учителя і фото робіт від учнів
 const WHO = 'maisternia:me';                                         // хто був тут востаннє: щоб працювати без інтернету
 const SESSION = `sb-${URL_ && new URL(URL_).hostname.split('.')[0]}-auth-token`;     // тут Supabase тримає вхід
 
@@ -28,6 +28,7 @@ async function run(request) {
   const problem = new Error(error.message);
   problem.code = error.code;
   problem.missing = MISSING.has(error.code);
+  problem.old = error.code === 'PGRST204';                          // таблиця є, а нового стовпця в ній ще немає
   problem.offline = !navigator.onLine || status === 0 || status >= 500 || /fetch|network/i.test(error.message || '');
   throw problem;
 }
@@ -35,6 +36,8 @@ async function run(request) {
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
+
+const links = new Map();      // тимчасові адреси фото робіт
 
 export const cloud = {
   user: null,
@@ -83,10 +86,13 @@ export const cloud = {
   },
   forget() {
     this.user = this.me = null;
+    links.clear();
     try { localStorage.removeItem(WHO); } catch { /* нічого */ }
   },
 
   get teacher() { return this.me?.role === 'teacher'; },
+  /** Учень у класі: бачить лише те, що задав учитель. */
+  get pupil() { return Boolean(this.me?.role === 'student' && this.me.class); },
   get admin() { return Boolean(this.me?.admin); },
   /** Увійшов, але ще не сказав, учень він чи вчитель. */
   get newcomer() { return Boolean(this.me && !this.me.role); },
@@ -141,6 +147,30 @@ export const cloud = {
   },
   deletePhotos: (paths) => run(client.storage.from(BUCKET).remove(paths)),
 
+  // ------------------------------------------------------------ фото робіт ---
+
+  /** Фото робіт, які дозволено бачити: [{ path, at }], нові спершу. У старій базі їх немає. */
+  async shots(classId, productId = null, userId = null) {
+    try { return await run(client.rpc('ws_shots', { p_class: classId, p_product: productId, p_user: userId })); } catch (error) { if (error.missing) return []; throw error; }
+  },
+  async sendShot(classId, productId, step, blob) {
+    const path = `${classId}/${this.user.id}/${productId}/${step}_${crypto.randomUUID()}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+    try {
+      await run(client.storage.from(SHOTS).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' }));
+    } catch (error) {
+      if (!/row-level security/i.test(error.message)) throw error;
+      throw Object.assign(new Error('учитель вимкнув фото, закрив проєкт або місце для фото скінчилося.'), { refused: true });
+    }
+    return path;
+  },
+  async deleteShots(paths) { for (let i = 0; i < paths.length; i += 500) await run(client.storage.from(SHOTS).remove(paths.slice(i, i + 500))); },
+  /** Адреси на годину: Map(шлях → адреса). Пам’ятаємо їх, щоб браузер не завантажував те саме фото двічі. */
+  async shotUrls(paths) {
+    const fresh = paths.filter((p) => !(links.get(p)?.until > Date.now()));
+    if (fresh.length) for (const { path, signedUrl } of await run(client.storage.from(SHOTS).createSignedUrls(fresh, 3600))) if (signedUrl) links.set(path, { url: signedUrl, until: Date.now() + 3300000 });
+    return new Map(paths.map((p) => [p, links.get(p)?.url]));
+  },
+
   // --------------------------------------------------------------- учитель ---
 
   classes: () => run(client.rpc('ws_class_list')),
@@ -156,6 +186,10 @@ export const cloud = {
     run(client.from('ws_class_products').upsert({ class_id: classId, product_id: productId, ...(params ? { params } : {}) })),
   closeProduct: (classId, productId) =>
     run(client.from('ws_class_products').delete().eq('class_id', classId).eq('product_id', productId)),
+
+  /** Термін, фото, закрито: { due, photos, closed }, можна не все. */
+  setTask: (classId, productId, { due, ...rest }) =>
+    run(client.from('ws_class_products').update({ ...rest, ...(due !== undefined && { due_on: due }) }).eq('class_id', classId).eq('product_id', productId)),
 
   /** Хто на якому кроці: { stamp, rows }. З минулим stamp повертає null, коли нічого не змінилося. */
   board: (classId, productId, stamp = '') => run(client.rpc('ws_board', { p_class: classId, p_product: productId, p_stamp: stamp })),

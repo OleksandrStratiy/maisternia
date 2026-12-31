@@ -43,6 +43,7 @@ const ICONS = {
   people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 010 6M18.5 14.5c2 .8 3 2.7 3 5.5',
   search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L21 21',
   warn: 'M12 4l9.5 16h-19zM12 10v4.6M12 17.4v.1',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3',
   hand: 'M7 13V6.5a1.5 1.5 0 013 0V11 4.5a1.5 1.5 0 013 0V11 6.5a1.5 1.5 0 013 0v6-3a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.2c-1.9 0-3.2-.8-4.2-2.2l-3.3-4.1a1.5 1.5 0 012.5-1.7z',
 };
 export const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -95,6 +96,7 @@ export async function busy(button, run) {
 
 export function explain(error) {
   if (error?.offline) return navigator.onLine ? 'База не відповідає. Спробуйте ще раз за хвилину.' : 'Немає інтернету. Спробуйте ще раз, коли з’явиться зв’язок.';
+  if (error?.old) return 'База ще не знає цієї функції. Адміністратор має запустити новий setup.sql у Supabase.';
   console.error(error);
   return `Не вийшло: ${error?.message || error}`;
 }
